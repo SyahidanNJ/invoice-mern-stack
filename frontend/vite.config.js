@@ -44,6 +44,11 @@ export default ({ mode }) => {
           changeOrigin: true,
           secure: false,
         },
+        '/upload': {
+          target: proxy_url,
+          changeOrigin: true,
+          secure: false,
+        },
       },
     },
     preview: {
@@ -61,6 +66,11 @@ export default ({ mode }) => {
           secure: false,
         },
         '/uploads': {
+          target: proxy_url,
+          changeOrigin: true,
+          secure: false,
+        },
+        '/upload': {
           target: proxy_url,
           changeOrigin: true,
           secure: false,
