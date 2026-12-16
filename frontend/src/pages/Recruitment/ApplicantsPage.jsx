@@ -44,7 +44,7 @@ import {
   MessageOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { jobService, getAssetUrl } from '@/request/jobService';
+import { jobService, getAssetUrl, getDefaultPortalBaseUrl, buildCandidatePortalUrl } from '@/request/jobService';
 import OfficialApplicationModal from './OfficialApplicationModal';
 import HiringRequestModal from './HiringRequestModal';
 import OfferingContractModal from './OfferingContractModal';
@@ -76,6 +76,7 @@ export default function RecruitmentApplicantsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState([]);
   const [jobFilter, setJobFilter] = useState('all');
+  const [portalBaseUrl, setPortalBaseUrl] = useState(() => getDefaultPortalBaseUrl());
 
   // Detail Modal
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -158,6 +159,14 @@ export default function RecruitmentApplicantsPage() {
   useEffect(() => {
     fetchJobsList();
     fetchApplicants(1, pagination.pageSize, search, statusFilter, jobFilter);
+    jobService
+      .getNotificationSettings()
+      .then((res) => {
+        if (res?.success && res?.data?.portal_base_url) {
+          setPortalBaseUrl(res.data.portal_base_url);
+        }
+      })
+      .catch(() => {});
     return () => {
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     };
@@ -212,7 +221,7 @@ export default function RecruitmentApplicantsPage() {
   };
 
   const handleCopyPortalLink = async (token) => {
-    const portalUrl = `http://192.168.40.153/career/?action=candidate-portal&token=${token}`;
+    const portalUrl = buildCandidatePortalUrl(portalBaseUrl, token);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(portalUrl);
@@ -250,11 +259,7 @@ export default function RecruitmentApplicantsPage() {
     } else if (!phone.startsWith('62')) {
       phone = '62' + phone;
     }
-    // Buat link portal kandidat staging/prod
-    // const portalUrl = `http://localhost/delmargroup/career/?action=candidate-portal&token=${record.portal_token || ''}`;
-    // Buat link portal kandidat develop
-    // const portalUrl = `http://delmar.local/career/?action=candidate-portal&token=${record.portal_token || ''}`;
-    const portalUrl = `http://192.168.40.153/career/?action=candidate-portal&token=${record.portal_token || ''}`;
+    const portalUrl = buildCandidatePortalUrl(portalBaseUrl, record.portal_token || '');
     const messageText = `Halo Bapak/Ibu ${record.full_name}, kami dari Tim HRD Delta Marine Group menginfokan terkait lamaran Anda untuk posisi *${record.job_title}*.\n\nSilakan akses portal rekrutmen Anda untuk memantau status atau melengkapi formulir data:\n${portalUrl}\n\nTerima kasih.`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`, '_blank');
   };

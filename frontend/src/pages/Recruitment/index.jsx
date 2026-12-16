@@ -50,7 +50,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import useResponsive from '@/hooks/useResponsive';
-import { jobService, getAssetUrl } from '@/request/jobService';
+import { jobService, getAssetUrl, getDefaultPortalBaseUrl } from '@/request/jobService';
 import OfficialApplicationModal from './OfficialApplicationModal';
 import HiringRequestModal from './HiringRequestModal';
 import OfferingContractModal from './OfferingContractModal';
@@ -87,6 +87,7 @@ export default function RecruitmentJobsPage() {
   const [jobs, setJobs] = useState([]);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
   const [summary, setSummary] = useState(null);
+  const [portalBaseUrl, setPortalBaseUrl] = useState(() => getDefaultPortalBaseUrl());
 
   // Filters
   const [search, setSearch] = useState('');
@@ -160,6 +161,14 @@ export default function RecruitmentJobsPage() {
 
   useEffect(() => {
     fetchJobs(1, pagination.pageSize, search, statusFilter, jobTypeFilter);
+    jobService
+      .getNotificationSettings()
+      .then((res) => {
+        if (res?.success && res?.data?.portal_base_url) {
+          setPortalBaseUrl(res.data.portal_base_url);
+        }
+      })
+      .catch(() => {});
     return () => {
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     };
@@ -554,11 +563,7 @@ export default function RecruitmentJobsPage() {
             <Space wrap>
               <Button
                 icon={<GlobalOutlined />}
-                href={
-                  window.location.hostname.includes('staging')
-                    ? 'https://staging-wp.delmargroup.co.id/career/?refresh_jobs=1'
-                    : (window.location.hostname.includes('delmargroup.co.id') ? 'https://delmargroup.co.id/career/?refresh_jobs=1' : 'http://192.168.40.153/career/?refresh_jobs=1')
-                }
+                href={`${portalBaseUrl.replace(/\/+$/, '')}/?refresh_jobs=1`}
                 target="_blank"
               >
                 Lihat Halaman Career WP

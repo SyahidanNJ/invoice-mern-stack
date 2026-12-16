@@ -35,7 +35,7 @@ import {
   IdcardOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { jobService, getAssetUrl } from '@/request/jobService';
+import { jobService, getAssetUrl, getDefaultPortalBaseUrl, buildCandidatePortalUrl } from '@/request/jobService';
 import OfficialApplicationModal from './OfficialApplicationModal';
 
 const { Title, Text, Paragraph } = Typography;
@@ -60,6 +60,7 @@ export default function RejectedApplicantsPage() {
   const [search, setSearch] = useState('');
   const [jobFilter, setJobFilter] = useState('all');
   const [viewMode, setViewMode] = useState('active');
+  const [portalBaseUrl, setPortalBaseUrl] = useState(() => getDefaultPortalBaseUrl());
 
   // Detail Modal
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -88,6 +89,14 @@ export default function RejectedApplicantsPage() {
   useEffect(() => {
     fetchJobs();
     fetchRejected(1, 15);
+    jobService
+      .getNotificationSettings()
+      .then((res) => {
+        if (res?.success && res?.data?.portal_base_url) {
+          setPortalBaseUrl(res.data.portal_base_url);
+        }
+      })
+      .catch(() => {});
     return () => {
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     };
@@ -146,7 +155,7 @@ export default function RejectedApplicantsPage() {
   };
 
   const handleCopyPortalLink = async (token) => {
-    const portalUrl = `http://192.168.40.153/career/?action=candidate-portal&token=${token}`;
+    const portalUrl = buildCandidatePortalUrl(portalBaseUrl, token);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(portalUrl);

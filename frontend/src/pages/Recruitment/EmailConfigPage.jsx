@@ -36,7 +36,7 @@ import {
   DeleteOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-import { jobService } from '@/request/jobService';
+import { jobService, getDefaultPortalBaseUrl } from '@/request/jobService';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -89,7 +89,7 @@ export default function EmailConfigPage() {
           smtp_from_name: res.data.smtp_from_name || 'Delta Marine Group HRD & Recruitment',
           smtp_from_email: res.data.smtp_from_email || 'recruitment@delmargroup.id',
           recruitment_team_email: res.data.recruitment_team_email || 'recruitment@delmargroup.id',
-          portal_base_url: res.data.portal_base_url || 'http://localhost/delmargroup/career/',
+          portal_base_url: res.data.portal_base_url || getDefaultPortalBaseUrl(),
           hrd_notif_enabled: res.data.hrd_notif_enabled !== false && res.data.hrd_notif_enabled !== 'false',
           hermes_notif_endpoint: res.data.hermes_notif_endpoint || 'http://123.255.202.38:3000/api/notif/submit/',
         });

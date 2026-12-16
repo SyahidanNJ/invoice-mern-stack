@@ -30,6 +30,23 @@ export const getAssetUrl = (relativePath) => {
   return `${base}${cleanPath}`;
 };
 
+export const getDefaultPortalBaseUrl = () => {
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    const host = window.location.hostname;
+    if (host.includes('staging')) return 'https://staging-wp.delmargroup.co.id/career/';
+    if (host.includes('delmargroup.co.id') || host.includes('delmargroup.id')) {
+      return 'https://delmargroup.id/career/';
+    }
+    return `http://${host}/career/`;
+  }
+  return 'https://delmargroup.id/career/';
+};
+
+export const buildCandidatePortalUrl = (portalBaseUrl, token = '') => {
+  const base = (portalBaseUrl || getDefaultPortalBaseUrl()).replace(/\/+$/, '');
+  return `${base}/?action=candidate-portal&token=${encodeURIComponent(token || '')}`;
+};
+
 export const jobService = {
   getJobs: async (params = {}) => {
     const client = createClient();
