@@ -4,12 +4,14 @@ import svgr from 'vite-plugin-svgr';
 import path from 'path';
 
 export default ({ mode }) => {
-  process.env = { ...process.env, ...loadEnv(mode, process.cwd()) };
+  delete process.env.VITE_BACKEND_SERVER;
+  const env = loadEnv(mode, process.cwd(), '');
+  process.env = { ...process.env, ...env };
 
     const proxy_url =
     process.env.VITE_DEV_REMOTE === 'remote'
       ? process.env.VITE_BACKEND_SERVER
-      : (process.env.VITE_BACKEND_SERVER || 'http://192.168.161.111:5000/');
+      : (process.env.VITE_BACKEND_SERVER || 'http://127.0.0.1:5000/');
 
 
   return defineConfig({
@@ -20,7 +22,12 @@ export default ({ mode }) => {
         '@': path.resolve(__dirname, 'src'),
       },
     },
-    server: {      port: 5173,      host: true,      hmr: {        clientPort: 443,      },
+    server: {
+      port: 5173,
+      host: true,
+      ...(process.env.VITE_HMR_CLIENT_PORT
+        ? { hmr: { clientPort: Number(process.env.VITE_HMR_CLIENT_PORT) } }
+        : {}),
       proxy: {
         '/api': {
           target: proxy_url,

@@ -18,6 +18,7 @@ const ROUTE_PERMISSIONS = [
   { prefix: '/shift/shift_schedule', codes: ['shift_schedule', 'shift', 'manageHR'], defaultPath: '/shift/shift_schedule' },
   { prefix: '/shift', codes: ['shift', 'manageHR'], defaultPath: '/shift' },
   { prefix: '/attendance/manage', codes: ['manage_attendance', 'manageHR'], defaultPath: '/attendance/manage' },
+  { prefix: '/factory-attendance', codes: ['factory_attendance', 'manageHR'], defaultPath: '/factory-attendance' },
   { prefix: '/employee/manage', codes: ['manage_employee', 'manageHR'], defaultPath: '/employee/manage' },
   { prefix: '/off_schedules', codes: ['off_schedules', 'manageHR'], defaultPath: '/off_schedules' },
   { prefix: '/holidays', codes: ['holidays', 'manageHR'], defaultPath: '/holidays' },

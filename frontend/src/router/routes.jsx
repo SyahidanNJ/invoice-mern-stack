@@ -81,6 +81,7 @@ const Entitas = lazy(() => import('@/pages/Entitas'));
 const LeaveApprovalLines = lazy(() => import('@/pages/LeaveApprovalLines'));
 const LeaveEmailConfig = lazy(() => import('@/pages/LeaveEmailConfig'));
 const TarikAbsen = lazy(() => import('@/pages/TarikAbsen'));
+const FactoryAttendance = lazy(() => import('@/pages/FactoryAttendance'));
 const RecruitmentJobs = lazy(() => import('@/pages/Recruitment'));
 const RecruitmentApplicants = lazy(() => import('@/pages/Recruitment/ApplicantsPage'));
 const RecruitmentApprovals = lazy(() => import('@/pages/Recruitment/ApprovalsPage'));
@@ -297,6 +298,10 @@ let routes = {
     {
       path: '/attendance/manage',
       element: <ManageAttendance />,
+    },
+    {
+      path: '/factory-attendance',
+      element: <FactoryAttendance />,
     },
     {
       path: '/employee/manage',

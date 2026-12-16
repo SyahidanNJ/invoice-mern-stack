@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { Tag, Row, Col, Tabs, Segmented } from 'antd';
-import { CloseCircleOutlined, ClockCircleOutlined, TrophyOutlined } from '@ant-design/icons';
+import { CloseCircleOutlined, ClockCircleOutlined, TrophyOutlined, TeamOutlined, UserOutlined } from '@ant-design/icons';
 import useLanguage from '@/locale/useLanguage';
 import useResponsive from '@/hooks/useResponsive';
 
@@ -18,6 +18,7 @@ import PreviewCard from './components/PreviewCard';
 import CustomerPreviewCard from './components/CustomerPreviewCard';
 import AttendanceAnalyticsSection from './components/AttendanceAnalyticsSection';
 import SummaryAttendance from './components/AttendanceTable';
+import FactoryAttendanceDashboard from './components/FactoryAttendanceDashboard';
 
 import { selectMoneyFormat } from '@/redux/settings/selectors';
 import { useSelector } from 'react-redux';
@@ -27,6 +28,7 @@ export default function DashboardModule() {
   const { isMobile } = useResponsive();
   const [chartTabKey, setChartTabKey] = useState('line');
   const [recentTabKey, setRecentTabKey] = useState('absen_today');
+  const [attendanceMode, setAttendanceMode] = useState('staff'); // 'staff' | 'factory'
   const [selectedEntitasIds, setSelectedEntitasIds] = useState([]);
   const { moneyFormatter } = useMoney();
   const money_format_settings = useSelector(selectMoneyFormat);
@@ -155,7 +157,57 @@ export default function DashboardModule() {
   if (money_format_settings) {
     return (
       <>
-        <AttendanceAnalyticsSection onEntitasChange={setSelectedEntitasIds} />
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            marginBottom: 16,
+            padding: '10px 14px',
+            background: '#ffffff',
+            borderRadius: 14,
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
+            border: '1px solid #e2e8f0',
+          }}
+        >
+          <div style={{ fontWeight: 700, fontSize: 15, color: '#1e293b' }}>
+            {attendanceMode === 'factory'
+              ? 'Dashboard Absensi — Pekerja Pabrik (Harian & Borongan)'
+              : 'Dashboard Absensi — Karyawan Staf'}
+          </div>
+          <Segmented
+            value={attendanceMode}
+            onChange={setAttendanceMode}
+            options={[
+              {
+                label: (
+                  <span style={{ padding: '0 6px', fontWeight: 600 }}>
+                    <UserOutlined style={{ marginRight: 6 }} />
+                    Karyawan Staf
+                  </span>
+                ),
+                value: 'staff',
+              },
+              {
+                label: (
+                  <span style={{ padding: '0 6px', fontWeight: 600 }}>
+                    <TeamOutlined style={{ marginRight: 6 }} />
+                    Pekerja Harian / Borongan
+                  </span>
+                ),
+                value: 'factory',
+              },
+            ]}
+          />
+        </div>
+
+        {attendanceMode === 'factory' ? (
+          <FactoryAttendanceDashboard />
+        ) : (
+          <>
+            <AttendanceAnalyticsSection onEntitasChange={setSelectedEntitasIds} />
         <div className="space30"></div>
         {isMobile ? (
           <div
@@ -407,6 +459,8 @@ export default function DashboardModule() {
             />
           </Col>
         </Row>
+          </>
+        )}
       </>
     );
   } else {

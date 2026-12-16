@@ -54,6 +54,7 @@ const pathToMenuKey = (pathname) => {
     { prefix: 'shift/shift_schedule', key: 'shift_schedule' },
     { prefix: 'shift', key: 'shift' },
     { prefix: 'attendance/manage', key: 'manage_attendance' },
+    { prefix: 'factory-attendance', key: 'factory_attendance' },
     { prefix: 'employee/manage', key: 'manage_employee' },
     { prefix: 'off_schedules', key: 'off_schedules' },
     { prefix: 'holidays', key: 'holidays' },
@@ -231,6 +232,10 @@ const getMenuItems = (translate) => [
           {
             key: 'manage_attendance',
             label: <Link to="/attendance/manage">Manage Attendance</Link>,
+          },
+          {
+            key: 'factory_attendance',
+            label: <Link to="/factory-attendance">Absensi Pekerja Pabrik</Link>,
           },
           {
             key: 'manage_employee',

@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panduan &amp; Workflow End-to-End — Absensi Pekerja Pabrik</title>
+  <style>
+    @page { size: A4 landscape; margin: 10mm; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #0f172a;
+      background: #f1f5f9;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255,255,255,0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid #cbd5e1;
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .nav-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .nav-pills a {
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1e3a8a;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      padding: 5px 11px;
+      border-radius: 999px;
+      transition: all 0.15s;
+    }
+    .nav-pills a:hover {
+      background: #3629b6;
+      color: #ffffff;
+      border-color: #3629b6;
+    }
+    .btn-print {
+      background: #3629b6;
+      color: #ffffff;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-print:hover { background: #291e96; }
+
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 20px 40px;
+    }
+    .header-banner {
+      background: linear-gradient(135deg, #1e3a8a 0%, #3629b6 60%, #0e7490 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 20px 26px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .header-banner h1 { margin: 0 0 4px 0; font-size: 22px; font-weight: 800; }
+    .header-banner p { margin: 0; font-size: 13px; opacity: 0.92; }
+    .badge-doc {
+      background: rgba(255,255,255,0.18);
+      border: 1px solid rgba(255,255,255,0.35);
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-align: right;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding: 10px 16px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 12px;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #334155; }
+    .swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; border: 1.5px solid rgba(0,0,0,0.15); }
+
+    .section-block {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 6px rgba(15,23,42,0.04);
+      scroll-margin-top: 64px;
+    }
+    .section-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #1e3a8a;
+      margin: 0 0 12px 0;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    .section-num {
+      background: #3629b6;
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .section-num.green { background: #15803d; }
+    .section-num.cyan { background: #0e7490; }
+    .section-num.purple { background: #7c3aed; }
+    .section-num.amber { background: #b45309; }
+
+    .diagram-box {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 14px;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .mermaid svg { max-width: 100% !important; height: auto !important; }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .summary-box {
+      border: 1px solid #e2e8f0;
+      border-top: 4px solid #3629b6;
+      border-radius: 8px;
+      padding: 11px 12px;
+      background: #f8fafc;
+      font-size: 12px;
+      line-height: 1.48;
+    }
+    .summary-box h3 { margin: 0 0 5px 0; font-size: 13px; color: #1e293b; }
+    .summary-box ul { margin: 0; padding-left: 16px; color: #475569; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .grid-2-mix { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
+    @media (max-width: 980px) { .grid-2-mix { grid-template-columns: 1fr; } }
+
+    .shot-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #f8fafc;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+    }
+    .shot-card-header { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+    .step-pill {
+      background: #1e40af;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .step-pill.mob { background: #6d28d9; }
+    .step-pill.ok { background: #15803d; }
+    .shot-card-title { font-size: 13px; font-weight: 700; color: #0f172a; }
+
+    .shot-img-wrap {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: zoom-in;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .shot-img-wrap:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(30,58,138,0.12);
+    }
+    .shot-img-wrap img {
+      width: 100%;
+      height: 220px;
+      object-fit: contain;
+      border-radius: 5px;
+    }
+    .phone-frame {
+      background: #0f172a;
+      border-radius: 14px;
+      padding: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: zoom-in;
+      transition: transform 0.15s;
+    }
+    .phone-frame:hover { transform: translateY(-2px); }
+    .phone-frame img {
+      max-width: 100%;
+      height: 310px;
+      object-fit: contain;
+      border-radius: 9px;
+      background: #fff;
+    }
+    .shot-desc { margin-top: 9px; font-size: 12px; line-height: 1.48; color: #334155; }
+    .shot-desc ul { margin: 4px 0 0 0; padding-left: 16px; }
+    .tips-strip {
+      margin-top: 12px;
+      padding: 10px 14px;
+      background: #eff6ff;
+      border-left: 4px solid #1d4ed8;
+      border-radius: 7px;
+      font-size: 12px;
+      color: #1e3a8a;
+    }
+
+    /* Lightbox Zoom */
+    #lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,0.88);
+      z-index: 999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      cursor: zoom-out;
+    }
+    #lightbox.open { display: flex; }
+    #lightbox img {
+      max-width: 94vw;
+      max-height: 90vh;
+      border-radius: 10px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+      background: #fff;
+    }
+    #lightbox-caption {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15,23,42,0.9);
+      color: #fff;
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    @media print {
+      .topbar { display: none !important; }
+      body { background: #fff; }
+      .section-block { break-inside: avoid; page-break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="nav-pills">
+      <a href="#overview">Overview</a>
+      <a href="#wf1-diagram">Diagram WF 1 &amp; 2</a>
+      <a href="#wf1a">WF 1A: Master &amp; Pekerja</a>
+      <a href="#wf1b">WF 1B: Device Kiosk</a>
+      <a href="#wf2">WF 2: Registrasi Wajah/RFID</a>
+      <a href="#wf3-diagram">Diagram WF 3-5</a>
+      <a href="#wf3">WF 3: Absensi Kiosk</a>
+      <a href="#wf45">WF 4 &amp; 5: Sync &amp; Report</a>
+      <a href="#kasus">Kasus Khusus</a>
+    </div>
+    <button class="btn-print" onclick="window.print()">Cetak / Simpan PDF</button>
+  </div>
+
+  <div class="container">
+    <div class="header-banner" id="overview">
+      <div>
+        <h1>Panduan &amp; Workflow End-to-End — Sistem Absensi Pekerja Pabrik</h1>
+        <p>Panduan Visual Lengkap (Flowchart + Screenshot Aktual — klik gambar mana saja untuk memperbesar)</p>
+      </div>
+      <div class="badge-doc">
+        DELTA MARINE GROUP<br />
+        Modul Harian &amp; Borongan
+      </div>
+    </div>
+
+    <div class="legend">
+      <span class="legend-item"><span class="swatch" style="background:#dbeafe;border-color:#1d4ed8;"></span>Web Backoffice HR</span>
+      <span class="legend-item"><span class="swatch" style="background:#ede9fe;border-color:#6d28d9;"></span>Petugas Pos / Mobile Kiosk</span>
+      <span class="legend-item"><span class="swatch" style="background:#cffafe;border-color:#0891b2;"></span>Proses Otomatis Sistem / Sync</span>
+      <span class="legend-item"><span class="swatch" style="background:#fef3c7;border-color:#d97706;"></span>Validasi / Keputusan / Offline</span>
+      <span class="legend-item"><span class="swatch" style="background:#dcfce7;border-color:#15803d;"></span>Berhasil / Valid / Tersimpan</span>
+      <span class="legend-item"><span class="swatch" style="background:#fee2e2;border-color:#dc2626;"></span>Penolakan / Blokir Keamanan</span>
+    </div>
+
+    <!-- OVERVIEW -->
+    <section class="section-block">
+      <h2 class="section-title"><span class="section-num">OVERVIEW</span> Gambaran Besar End-to-End (5 Workflow Utama)</h2>
+      <div class="diagram-box">
+        <div class="mermaid">
+flowchart LR
+    classDef hr fill:#1e40af,stroke:#1e3a8a,color:#ffffff,stroke-width:2px
+    classDef mobile fill:#6d28d9,stroke:#5b21b6,color:#ffffff,stroke-width:2px
+    classDef sys fill:#0e7490,stroke:#155e75,color:#ffffff,stroke-width:2px
+    classDef ok fill:#15803d,stroke:#166534,color:#ffffff,stroke-width:2px
+
+    W1["WORKFLOW 1: Setup Backoffice\nKode OS, Shift, Data Pekerja\n& Aktivasi Device Kiosk"]:::hr
+    W2["WORKFLOW 2: Registrasi Mobile\nScan Wajah 3 Sampel\n& Daftar Kartu RFID"]:::mobile
+    W3["WORKFLOW 3: Absensi Kiosk\nWajah Hands-Free / RFID /\nToken Darurat 4-Digit"]:::mobile
+    W4["WORKFLOW 4: Offline & Sync\nSimpan Lokal SQLite HP\n& Auto-Sync ke Server"]:::sys
+    W5["WORKFLOW 5: Report & Audit\nReport Masuk-Pulang,\nDurasi Kerja & Export Excel"]:::ok
+
+    W1 --> W2 --> W3 --> W4 --> W5
+        </div>
+      </div>
+
+      <div class="summary-grid">
+        <div class="summary-box" style="border-top-color:#1e40af;">
+          <h3>Workflow 1: Setup</h3>
+          <ul>
+            <li>Master Kode OS (KAS, ATT)</li>
+            <li>Master Shift &amp; Mode RFID</li>
+            <li>Input / Impor Excel (NIK 16 digit unik aktif)</li>
+            <li>Aktivasi Device Kiosk (ON)</li>
+          </ul>
+        </div>
+        <div class="summary-box" style="border-top-color:#6d28d9;">
+          <h3>Workflow 2: Registrasi</h3>
+          <ul>
+            <li>Hanya pekerja berstatus Aktif</li>
+            <li>Panduan suara &amp; lingkaran oval</li>
+            <li>3 sampel frontal + liveness</li>
+            <li>Anti-duplikat wajah (0.68)</li>
+          </ul>
+        </div>
+        <div class="summary-box" style="border-top-color:#7c3aed;">
+          <h3>Workflow 3: Absensi</h3>
+          <ul>
+            <li>Layar terkunci (PIN Lock)</li>
+            <li>Wajah Hands-Free otomatis</li>
+            <li>Kartu RFID + auto-foto</li>
+            <li>Token 4-Digit Offline HR</li>
+          </ul>
+        </div>
+        <div class="summary-box" style="border-top-color:#0e7490;">
+          <h3>Workflow 4: Sync</h3>
+          <ul>
+            <li>Deteksi shift &amp; masuk/pulang</li>
+            <li>Simpan cepat di SQLite HP</li>
+            <li>Auto-sync saat WiFi nyala</li>
+            <li>Auto-bersih cache foto HP</li>
+          </ul>
+        </div>
+        <div class="summary-box" style="border-top-color:#15803d;">
+          <h3>Workflow 5: Report</h3>
+          <ul>
+            <li>Cek absen mandiri di HP</li>
+            <li>Report Masuk, Pulang &amp; Durasi</li>
+            <li>Status Lengkap / Pulang Awal</li>
+            <li>Export Excel &amp; Log Foto</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- DIAGRAM WF 1 & 2 -->
+    <section class="section-block" id="wf1-diagram">
+      <h2 class="section-title"><span class="section-num">WORKFLOW 1 &amp; 2</span> Flowchart Detail — Setup Master, Validasi NIK/OS, Aktivasi Device &amp; Registrasi Wajah/RFID</h2>
+      <div class="diagram-box">
+        <div class="mermaid">
+flowchart TD
+    classDef hr fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a,stroke-width:2px
+    classDef mobile fill:#ede9fe,stroke:#6d28d9,color:#4c1d95,stroke-width:2px
+    classDef decision fill:#fef3c7,stroke:#d97706,color:#92400e,stroke-width:2px
+    classDef ok fill:#dcfce7,stroke:#15803d,color:#14532d,stroke-width:2px
+    classDef err fill:#fee2e2,stroke:#dc2626,color:#991b1b,stroke-width:2px
+    classDef sys fill:#cffafe,stroke:#0891b2,color:#164e63,stroke-width:2px
+
+    subgraph S1["WORKFLOW 1A: SETUP MASTER & PEKERJA (WEB BACKOFFICE HR)"]
+        direction LR
+        A1["1. Master Kode OS\n(KAS, ATT) & Shift"]:::hr
+        A2["2. Input / Impor Excel\nPekerja + KTP/SIM Opsional"]:::hr
+        A3{"NIK 16 Digit &\nTidak Aktif\ndi OS Lain?"}:::decision
+        A4["DITOLAK (409)\nNonaktifkan dulu\ndi OS lama"]:::err
+        A5["Simpan ke DB\nKode Otomatis OS /\nPertahankan ID Lama"]:::ok
+        A6["Riwayat OS Tercatat\nOtomatis via NIK"]:::sys
+
+        A1 --> A2 --> A3
+        A3 -- "Tidak Valid / Double" --> A4
+        A3 -- "Valid" --> A5 --> A6
+    end
+
+    subgraph S2["WORKFLOW 1B: REGISTRASI & AKTIVASI DEVICE KIOSK"]
+        direction LR
+        D1["Petugas Buka Menu\nAbsensi Pabrik di HP"]:::mobile
+        D2["Daftar Device Baru\nNama Pos & PIN 4-6 Digit"]:::mobile
+        D3["Status: PENDING\nMenunggu HR"]:::decision
+        D4["HR Aktifkan (ON) atau\nPindah Device ke PENDING"]:::hr
+        D5["HP Auto-Sync Pekerja Aktif,\nShift, RFID & Secret Token"]:::sys
+
+        D1 --> D2 --> D3 --> D4 --> D5
+    end
+
+    subgraph S3["WORKFLOW 2: REGISTRASI WAJAH & KARTU RFID (MOBILE)"]
+        direction LR
+        R1["Pilih Pekerja AKTIF\nyang Belum Scan Wajah"]:::mobile
+        R2["Kamera + Suara Panduan\nWajah di Lingkaran Oval\n+ Liveness Kedip/Gerak"]:::mobile
+        R3["Auto-Capture 3 Sampel\n+ Foto Profil <= 80 KB"]:::sys
+        R4{"Anti-Duplikat\nWajah Lokal &\nServer (0.68)"}:::decision
+        R5["DITOLAK\nWajah Sudah\nTerdaftar"]:::err
+        R6["Wajah Tersimpan & Sync\nOpsional: Tap RFID di\nDetail Pekerja"]:::ok
+
+        R1 --> R2 --> R3 --> R4
+        R4 -- "Duplikat" --> R5
+        R4 -- "Unik" --> R6
+    end
+
+    S1 --> S2 --> S3
+        </div>
+      </div>
+    </section>
+
+    <!-- PANDUAN WF 1A -->
+    <section class="section-block" id="wf1a">
+      <h2 class="section-title"><span class="section-num">PANDUAN WORKFLOW 1A</span> Setup Master Kode OS, Shift Pabrik &amp; Data Pekerja (Web Backoffice HR)</h2>
+      <div class="grid-3">
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill">STEP 1</span><span class="shot-card-title">Tab Kode OS (Vendor)</span></div>
+          <div class="shot-img-wrap" onclick="openZoom(this)"><img src="/factory-guide/shots/web_os_codes.png" alt="Tab Kode OS" /></div>
+          <div class="shot-desc">
+            <ul>
+              <li>Buka <strong>Absensi Pekerja Pabrik &rarr; Tab Kode OS</strong>.</li>
+              <li>Tambahkan master vendor OS (contoh: <code>KAS</code>, <code>ATT</code>) beserta format tahun &amp; jumlah digit urut.</li>
+              <li>Preview nomor berikutnya muncul otomatis (mis. <code>KAS260625</code>).</li>
+            </ul>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill">STEP 2</span><span class="shot-card-title">Tab Shifts Pabrik</span></div>
+          <div class="shot-img-wrap" onclick="openZoom(this)"><img src="/factory-guide/shots/web_shifts.png" alt="Tab Shifts Pabrik" /></div>
+          <div class="shot-desc">
+            <ul>
+              <li>Atur jam mulai, jam selesai, opsi <strong>Lintas Hari (Malam)</strong>, serta toleransi jam masuk.</li>
+              <li>Minimal jam kerja dihitung otomatis dari durasi shift dikurangi 1 jam istirahat.</li>
+              <li>Data shift otomatis tersinkron ke seluruh HP Kiosk.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill">STEP 3</span><span class="shot-card-title">Tab Pekerja Pabrik (Manual &amp; Impor Excel)</span></div>
+          <div class="shot-img-wrap" onclick="openZoom(this)"><img src="/factory-guide/shots/web_workers.png" alt="Tab Pekerja Pabrik" /></div>
+          <div class="shot-desc">
+            <ul>
+              <li>Klik <strong>Tambah Pekerja</strong> (kode otomatis dari OS + upload KTP/SIM opsional) atau <strong>Upload Excel</strong> (kode lama tetap dipertahankan).</li>
+              <li><strong>Validasi NIK:</strong> wajib 16 digit angka &amp; unik untuk status Aktif.</li>
+              <li>Klik <strong>Detail</strong> untuk melihat profil lengkap, KTP/SIM &amp; <em>Riwayat Penempatan OS</em>.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="tips-strip">
+        <strong>Catatan Penting HR:</strong> Jika pekerja pindah dari satu OS ke OS lain (misal PT KAS &rarr; PT Athena), klik <strong>Nonaktifkan</strong> terlebih dahulu pada data OS lama agar NIK bisa didaftarkan di OS baru dan histori penempatannya tercatat otomatis.
+      </div>
+    </section>
+
+    <!-- PANDUAN WF 1B -->
+    <section class="section-block" id="wf1b">
+      <h2 class="section-title"><span class="section-num">PANDUAN WORKFLOW 1B</span> Registrasi &amp; Aktivasi Device Kiosk (Mobile HP + Web Backoffice)</h2>
+      <div class="grid-2-mix">
+        <div class="grid-3" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="shot-card">
+            <div class="shot-card-header"><span class="step-pill mob">HP 1</span><span class="shot-card-title">Menu Pabrik</span></div>
+            <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_menu.jpg" alt="Menu Hermes 360 — Absen Pekerja Pabrik" /></div>
+            <div class="shot-desc">Di aplikasi <strong>Hermes 360</strong>, pilih menu <strong>Absen Pekerja Pabrik</strong> di bawah <em>Fitur HRMS</em>.</div>
+          </div>
+          <div class="shot-card">
+            <div class="shot-card-header"><span class="step-pill mob">HP 2</span><span class="shot-card-title">Daftar Pos</span></div>
+            <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_register_device.jpg" alt="Daftarkan Device Pabrik" /></div>
+            <div class="shot-desc">Isi <strong>Nama Pos</strong> (mis. Pintu Pabrik) &amp; <strong>PIN Kunci Kiosk (4-6 digit)</strong> lalu tekan <strong>Daftarkan</strong>.</div>
+          </div>
+          <div class="shot-card">
+            <div class="shot-card-header"><span class="step-pill ok">HP 3</span><span class="shot-card-title">Aktif (ON)</span></div>
+            <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_hub.jpg" alt="Hub Absensi Pekerja Pabrik — Aktif" /></div>
+            <div class="shot-desc">Setelah diaktifkan HR, status berubah <strong>AKTIF (ON)</strong> &amp; data pekerja aktif otomatis tersinkron.</div>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill">BACKOFFICE</span><span class="shot-card-title">Tab Devices Kiosk (Aktivasi ON, Mode RFID &amp; Pindah Device)</span></div>
+          <div class="shot-img-wrap" onclick="openZoom(this)"><img src="/factory-guide/shots/web_devices.png" alt="Tab Devices Kiosk" style="height:260px;" /></div>
+          <div class="shot-desc">
+            <ul>
+              <li>Geser saklar <strong>Aktifkan (ON/OFF)</strong> untuk menyetujui HP baru berstatus <code>PENDING</code>.</li>
+              <li>Atur saklar global <strong>Mode RFID (ON/OFF)</strong> dan <strong>Pengaturan Pantau Offline</strong>.</li>
+              <li>Gunakan <strong>Reset PIN</strong> jika petugas lupa PIN, atau <strong>Pindah Device</strong> (khusus ke unit baru berstatus <code>PENDING</code>) jika HP pos diganti.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANDUAN WF 2 -->
+    <section class="section-block" id="wf2">
+      <h2 class="section-title"><span class="section-num purple">PANDUAN WORKFLOW 2</span> Registrasi Wajah 3 Sampel, Rescan &amp; Manajemen Data Pekerja (Mobile)</h2>
+      <div class="grid-4">
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill mob">STEP 1</span><span class="shot-card-title">Pilih Pekerja (Belum Scan)</span></div>
+          <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_reg_step1.jpg" alt="Registrasi Step 1 — Belum Scan" /></div>
+          <div class="shot-desc">Hanya pekerja berstatus <strong>AKTIF</strong> yang tampil. Cari nama/kode di tab <strong>Belum Scan</strong> lalu ketuk namanya.</div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill mob">STEP 2</span><span class="shot-card-title">Scan Wajah (3 Sampel)</span></div>
+          <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_reg_step2.jpg" alt="Registrasi Step 2 — Scan Wajah 3 Sampel" /></div>
+          <div class="shot-desc">Posisikan wajah memenuhi lingkaran oval (ikuti panduan suara). Sistem otomatis menangkap 3 sampel frontal + anti-duplikat wajah, lalu klik <strong>Simpan</strong>.</div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill mob">RESCAN</span><span class="shot-card-title">Tab Rescan Wajah</span></div>
+          <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_reg_rescan.jpg" alt="Registrasi Tab Rescan" /></div>
+          <div class="shot-desc">Jika wajah perlu direkam ulang (salah orang/perubahan penampilan), pilih dari tab <strong>Rescan</strong> untuk memperbarui sampel wajah.</div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill mob">DETAIL &amp; RFID</span><span class="shot-card-title">Daftar &amp; Detail Pekerja</span></div>
+          <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_workers.jpg" alt="Daftar Pekerja Mobile" /></div>
+          <div class="shot-desc">Ketuk pekerja untuk membuka detail profil (bisa geser antar pekerja via tombol <code>&larr; / &rarr;</code>), revisi data, atau <strong>Daftarkan Kartu RFID</strong>.</div>
+        </div>
+      </div>
+      <div class="tips-strip">
+        <strong>Tips Registrasi Akurat:</strong> Pastikan pencahayaan wajah cukup terang (tidak membelakangi lampu/matahari), wajah memenuhi lingkaran oval, dan pekerja cukup mengedip atau menggerakkan kepala sedikit (ramah pengguna kacamata).
+      </div>
+    </section>
+
+    <!-- DIAGRAM WF 3, 4 & 5 -->
+    <section class="section-block" id="wf3-diagram">
+      <h2 class="section-title"><span class="section-num cyan">WORKFLOW 3, 4 &amp; 5</span> Flowchart Detail — Operasional Absensi Kiosk (3 Metode), Offline Sync &amp; Report HR</h2>
+      <div class="diagram-box">
+        <div class="mermaid">
+flowchart LR
+    classDef hr fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a,stroke-width:2px
+    classDef mobile fill:#ede9fe,stroke:#6d28d9,color:#4c1d95,stroke-width:2px
+    classDef decision fill:#fef3c7,stroke:#d97706,color:#92400e,stroke-width:2px
+    classDef ok fill:#dcfce7,stroke:#15803d,color:#14532d,stroke-width:2px
+    classDef sys fill:#cffafe,stroke:#0891b2,color:#164e63,stroke-width:2px
+
+    K0["Mode Kiosk\n(PIN Lock)"]:::mobile
+    K1{"Metode\nAbsensi"}:::decision
+
+    subgraph MET["WORKFLOW 3: 3 METODE ABSENSI DI POS KIOSK"]
+        direction TB
+        W1["A. WAJAH HANDS-FREE\nWajah di Oval + Liveness\n+ Match Lokal >= 0.68"]:::mobile
+        W2["Foto Bukti <= 80 KB"]:::ok
+
+        F1["B. KARTU RFID (Jika ON)\nTap NFC / USB-BT Reader\n+ Cek UID Pekerja Aktif"]:::mobile
+        F2["Auto-Foto Kamera Depan\nBukti <= 80 KB"]:::ok
+
+        T1["C. TOKEN 4-DIGIT HR\nTerbit di Backoffice\n+ Input 4 Digit Offline"]:::hr
+        T2["Verifikasi HMAC Lokal\n(Sekali Pakai)"]:::ok
+
+        W1 --> W2
+        F1 --> F2
+        T1 --> T2
+    end
+
+    subgraph SYNC["WORKFLOW 4: SHIFT & SINKRONISASI"]
+        direction TB
+        S1["Auto-Deteksi Shift &\nTipe MASUK / PULANG\n(Shift - 1j Istirahat)"]:::sys
+        S2["Notif Besar + Suara\nSimpan SQLite Lokal HP"]:::ok
+        S3{"WiFi / Intranet\nTersedia?"}:::decision
+        S4["Antrean Offline Lokal\n(Aman Tanpa Error)"]:::decision
+        S5["Auto-Sync Batch Server\nUpload Log + Foto\n& Hapus Temp HP"]:::sys
+
+        S1 --> S2 --> S3
+        S3 -- "Offline" --> S4
+        S4 -. "Online" .-> S5
+        S3 -- "Online" --> S5
+    end
+
+    subgraph OUT["WORKFLOW 5: REPORT & AUDIT HR"]
+        direction TB
+        O1["Cek Absen Mandiri di HP\nLihat Jam Masuk & Pulang"]:::mobile
+        O2["Report Absensi Backoffice\nMasuk, Pulang, Durasi Kerja,\nLengkap / Pulang Awal /\nBelum Pulang + Export Excel"]:::hr
+        O3["Log Scan Audit & Foto\nFlag Scan Berulang &\nFilter Wajah/RFID/Token"]:::hr
+        O4["Monitor Device Offline\nAlert jika Pos Mati"]:::sys
+    end
+
+    K0 --> K1
+    K1 -- "Otomatis" --> W1
+    K1 -- "RFID" --> F1
+    K1 -- "Token" --> T1
+
+    W2 --> S1
+    F2 --> S1
+    T2 --> S1
+
+    S2 -.-> O1
+    S5 --> O2
+    S5 --> O3
+    S5 --> O4
+        </div>
+      </div>
+    </section>
+
+    <!-- PANDUAN WF 3 -->
+    <section class="section-block" id="wf3">
+      <h2 class="section-title"><span class="section-num purple">PANDUAN WORKFLOW 3</span> Operasional Absensi Harian Kiosk — Wajah Hands-Free, RFID &amp; Token Darurat HR</h2>
+      <div class="grid-4" style="margin-bottom: 14px;">
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill mob">METODE A</span><span class="shot-card-title">Kiosk Wajah Hands-Free</span></div>
+          <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_kiosk.jpg" alt="Kiosk Wajah Hands-Free" /></div>
+          <div class="shot-desc">Berdiri di depan kamera &rarr; verifikasi otomatis + suara. Tersedia tombol <strong>Cek Absen</strong>, <strong>Tap RFID</strong>, &amp; <strong>Kode HR</strong>.</div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill mob">METODE B</span><span class="shot-card-title">Absensi Kartu RFID</span></div>
+          <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_rfid.jpg" alt="Absensi Kartu RFID" /></div>
+          <div class="shot-desc">Pekerja hadap kamera &amp; tempel kartu di NFC / USB RFID Reader. Foto bukti pemegang kartu otomatis tersimpan.</div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill mob">TOKEN 1</span><span class="shot-card-title">Pilih Pekerja</span></div>
+          <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_token1.jpg" alt="Token Darurat Langkah 1" /></div>
+          <div class="shot-desc">Jika wajah/RFID terkendala, tekan <strong>Kode HR</strong> &rarr; cari &amp; pilih nama pekerja yang bersangkutan.</div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill mob">TOKEN 2</span><span class="shot-card-title">Input 4 Digit Offline</span></div>
+          <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_token2.jpg" alt="Token Darurat Langkah 2" /></div>
+          <div class="shot-desc">Masukkan kode 4 digit dari HR &rarr; klik <strong>Verifikasi &amp; Catat Absensi</strong> (instan &amp; berlaku Offline).</div>
+        </div>
+      </div>
+      <div class="shot-card">
+        <div class="shot-card-header"><span class="step-pill">BACKOFFICE</span><span class="shot-card-title">Tab Token Darurat (4 Digit) — Penerbitan &amp; Audit HR</span></div>
+        <div class="shot-img-wrap" onclick="openZoom(this)"><img src="/factory-guide/shots/web_tokens.png" alt="Tab Token Darurat (4 Digit)" style="height:260px;" /></div>
+        <div class="shot-desc">
+          HR pilih pekerja bermasalah &amp; isi alasan lalu klik <strong>Generate Kode 4 Digit</strong>. Kode berlaku <strong>sekali pakai</strong> pada hari terbit dan dapat diverifikasi offline di HP Kiosk; seluruh riwayat penerbitan &amp; pemakaian tercatat otomatis di tabel kanan.
+        </div>
+      </div>
+    </section>
+
+    <!-- PANDUAN WF 4 & 5 -->
+    <section class="section-block" id="wf45">
+      <h2 class="section-title"><span class="section-num green">PANDUAN WORKFLOW 4 &amp; 5</span> Monitoring Sync Harian (Mobile), Report Absensi &amp; Log Audit (Web Backoffice)</h2>
+      <div class="grid-3">
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill mob">MOBILE</span><span class="shot-card-title">Riwayat &amp; Status Sync</span></div>
+          <div class="phone-frame" onclick="openZoom(this)"><img src="/factory-guide/shots/mob_history.jpg" alt="Riwayat Absensi Harian Mobile" /></div>
+          <div class="shot-desc">Pantau log scan harian, status <strong>Synced / Pending</strong>, serta ketuk kartu untuk melihat detail &amp; foto bukti (dengan tombol <code>&larr; / &rarr;</code>).</div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill ok">REPORT HR</span><span class="shot-card-title">Tab Report Absensi (Masuk, Pulang &amp; Durasi Kerja)</span></div>
+          <div class="shot-img-wrap" onclick="openZoom(this)"><img src="/factory-guide/shots/web_report.png" alt="Tab Report Absensi" style="height:280px;" /></div>
+          <div class="shot-desc">
+            <ul>
+              <li>Ringkasan bersih per pekerja/hari: <strong>Absen Masuk</strong>, <strong>Absen Pulang</strong>, foto bukti, <strong>Durasi Kerja</strong>, dan status (<code>Lengkap</code>, <code>Pulang Awal</code>, <code>Belum Pulang</code>).</li>
+              <li>Filter rentang tanggal &amp; tipe pekerja, lalu klik <strong>Export Excel</strong> untuk payroll.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-card-header"><span class="step-pill">AUDIT LOG</span><span class="shot-card-title">Tab Log Scan (Audit Detail &amp; Foto Bukti)</span></div>
+          <div class="shot-img-wrap" onclick="openZoom(this)"><img src="/factory-guide/shots/web_log_scan.png" alt="Tab Log Scan" style="height:280px;" /></div>
+          <div class="shot-desc">
+            <ul>
+              <li>Menyimpan seluruh rekaman scan mentah lengkap dengan foto zoomable, metode (Wajah / RFID / Token HR), nama pos device, serta flag <strong>Scan Berulang</strong>.</li>
+              <li>Gunakan saklar <em>Hanya Scan Berulang</em> untuk audit cepat.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- KASUS KHUSUS -->
+    <section class="section-block" id="kasus">
+      <h2 class="section-title"><span class="section-num amber">KASUS KHUSUS</span> Penanganan Kondisi Lapangan &amp; Panduan Cepat HR / Petugas Pos</h2>
+      <div class="diagram-box">
+        <div class="mermaid">
+flowchart LR
+    classDef case fill:#fef3c7,stroke:#d97706,color:#92400e,stroke-width:2px
+    classDef act fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a,stroke-width:2px
+    classDef ok fill:#dcfce7,stroke:#15803d,color:#14532d,stroke-width:2px
+
+    C1["Pekerja Pindah Vendor OS\nMisal: PT KAS ke PT Athena"]:::case
+    A1["1. HR Nonaktifkan di OS Lama\n2. Daftarkan di OS Baru\n3. Riwayat OS Lama Tetap Tersimpan"]:::act
+    O1["NIK Unik Aktif Terjaga\n& Historikal Lengkap"]:::ok
+
+    C2["Salah Scan Wajah /\nWajah Berubah"]:::case
+    A2["HR / Petugas Klik\nReset Wajah atau Rescan\ndi Backoffice / Detail Mobile"]:::act
+    O2["Pekerja Bisa Scan Ulang\nTanpa Hapus Data Histori"]:::ok
+
+    C3["HP Kiosk Rusak /\nDiganti Unit Baru"]:::case
+    A3["1. Daftar HP Baru (PENDING)\n2. HR Klik Pindah Device\nke Unit PENDING Tersebut"]:::act
+    O3["Pos, Data Pekerja, Wajah\n& RFID Otomatis Pindah"]:::ok
+
+    C1 --> A1 --> O1
+    C2 --> A2 --> O2
+    C3 --> A3 --> O3
+        </div>
+      </div>
+
+      <div class="summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));">
+        <div class="summary-box" style="border-top-color:#d97706;">
+          <h3>Jika WiFi / Internet Pabrik Putus</h3>
+          <ul>
+            <li>Tidak perlu panik — <strong>Mode Offline otomatis aktif</strong>.</li>
+            <li>Absensi Wajah, RFID &amp; Token 4-Digit tetap berjalan normal di HP.</li>
+            <li>Saat WiFi kembali normal, data &amp; foto otomatis terkirim ke server.</li>
+          </ul>
+        </div>
+        <div class="summary-box" style="border-top-color:#1e40af;">
+          <h3>Jika Pekerja Ragu Sudah Absen</h3>
+          <ul>
+            <li>Di layar Kiosk, ketuk tombol <strong>Cek Absen</strong> di pojok kiri bawah.</li>
+            <li>Pekerja cukup cari nama/kodenya untuk melihat jam Masuk &amp; Pulang hari ini secara langsung.</li>
+          </ul>
+        </div>
+        <div class="summary-box" style="border-top-color:#15803d;">
+          <h3>Kontrol Keamanan Kiosk</h3>
+          <ul>
+            <li>Keluar dari layar Kiosk wajib memasukkan <strong>PIN Kiosk</strong> (ikon gembok kanan atas).</li>
+            <li>Jika lupa PIN, HR dapat me-reset dari <strong>Backoffice &rarr; Devices Kiosk &rarr; Reset PIN</strong>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" onclick="closeZoom()">
+    <img id="lightbox-img" src="" alt="Zoom Preview" />
+    <div id="lightbox-caption"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'base',
+      flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis', nodeSpacing: 24, rankSpacing: 32 },
+      themeVariables: { fontFamily: 'Segoe UI, system-ui, sans-serif', fontSize: '12.5px' }
+    });
+    function openZoom(wrapper) {
+      const img = wrapper.querySelector('img');
+      if (!img) return;
+      document.getElementById('lightbox-img').src = img.src;
+      document.getElementById('lightbox-caption').textContent = img.alt || 'Klik di mana saja untuk menutup';
+      document.getElementById('lightbox').classList.add('open');
+    }
+    function closeZoom() {
+      document.getElementById('lightbox').classList.remove('open');
+    }
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeZoom(); });
+  </script>
+</body>
+</html>
