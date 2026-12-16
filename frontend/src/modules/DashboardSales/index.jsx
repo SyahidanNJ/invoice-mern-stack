@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Layout, Row, Col, Typography, Card, Divider, Spin, message, DatePicker } from 'antd';
 import axios from 'axios';
 import dayjs from 'dayjs'; // Gunakan dayjs (standar AntD terbaru)
+import { API_BASE_URL } from '@/config/serverApiConfig';
 import {
     UserOutlined,
     EnvironmentOutlined,
@@ -44,7 +45,7 @@ function App() {
             const month = selectedDate.month() + 1;
             const year = selectedDate.year();
 
-            const response = await axios.get(`http://123.255.202.38:5000/api/visit/dashboard`, {
+            const response = await axios.get(`${API_BASE_URL}visit/dashboard`, {
                 params: { month, year }
             });
             setData(response.data.data);
