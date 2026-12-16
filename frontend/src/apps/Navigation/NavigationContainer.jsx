@@ -65,6 +65,7 @@ const pathToMenuKey = (pathname) => {
 
     { prefix: 'recruitment/jobs', key: 'recruitment_jobs' },
     { prefix: 'recruitment/applicants', key: 'recruitment_applicants' },
+    { prefix: 'recruitment/rejected', key: 'recruitment_rejected' },
     { prefix: 'recruitment/approvals', key: 'recruitment_approvals' },
     { prefix: 'recruitment/broadcast', key: 'recruitment_broadcast' },
     { prefix: 'recruitment/approval-settings', key: 'recruitment_approval_settings' },
@@ -294,6 +295,10 @@ const getMenuItems = (translate) => [
         label: <Link to="/recruitment/applicants">Data Pelamar</Link>,
       },
       {
+        key: 'recruitment_rejected',
+        label: <Link to="/recruitment/rejected">Pelamar Ditolak</Link>,
+      },
+      {
         key: 'recruitment_approvals',
         label: <Link to="/recruitment/approvals">Approval</Link>,
       },
@@ -307,7 +312,7 @@ const getMenuItems = (translate) => [
       },
       {
         key: 'recruitment_email_config',
-        label: <Link to="/recruitment/email-config">Konfigurasi Email</Link>,
+        label: <Link to="/recruitment/email-config">Konfigurasi Email &amp; Notifikasi</Link>,
       },
     ],
   },
@@ -354,6 +359,9 @@ const filterMenuByRole = (items, currentAdmin, dynamicAllowedCodes) => {
   if (Array.isArray(allowedCodes) && allowedCodes.length > 0) {
     const isAllowed = (key) => {
       if (!key) return false;
+      if (key === 'recruitment_rejected' && allowedCodes.includes('recruitment_applicants')) {
+        return true;
+      }
       return (
         allowedCodes.includes(key) ||
         allowedCodes.includes(key.replace('/', '_')) ||

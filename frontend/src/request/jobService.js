@@ -79,6 +79,32 @@ export const jobService = {
     return response.data;
   },
 
+  restoreApplicant: async (applicantId, payload) => {
+    const client = createClient();
+    const response = await client.post(`v1/applicants/${applicantId}/restore`, payload);
+    return response.data;
+  },
+
+  updateRejectedNote: async (applicantId, rejected_note) => {
+    const client = createClient();
+    const response = await client.patch(`v1/applicants/${applicantId}/rejected-note`, { rejected_note });
+    return response.data;
+  },
+
+  deleteRejectedApplicant: async (applicantId, permanent = false) => {
+    const client = createClient();
+    const response = await client.delete(`v1/applicants/${applicantId}`, {
+      params: permanent ? { permanent: 1 } : undefined,
+    });
+    return response.data;
+  },
+
+  restoreSoftDeletedApplicant: async (applicantId) => {
+    const client = createClient();
+    const response = await client.post(`v1/applicants/${applicantId}/restore-deleted`);
+    return response.data;
+  },
+
   convertToEmployee: async (applicantId) => {
     const client = createClient();
     const response = await client.post(`v1/applicants/${applicantId}/convert-to-employee`);
@@ -190,6 +216,12 @@ export const jobService = {
     return response.data;
   },
 
+  testPushNotif: async (payload) => {
+    const client = createClient();
+    const response = await client.post('v1/recruitment/test-push-notif', payload);
+    return response.data;
+  },
+
   sendBroadcast: async (payload) => {
     const client = createClient();
     const response = await client.post('v1/recruitment/send-broadcast', payload);
@@ -213,6 +245,12 @@ export const jobService = {
   updateApprovalWorkflowSteps: async (payload) => {
     const client = createClient();
     const response = await client.put('v1/recruitment/approval-workflow-steps', payload);
+    return response.data;
+  },
+
+  getSystemUsers: async () => {
+    const client = createClient();
+    const response = await client.get('v1/recruitment/system-users');
     return response.data;
   },
 };

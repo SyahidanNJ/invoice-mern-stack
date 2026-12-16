@@ -60,6 +60,7 @@ export async function exportHtmlElementToPdf(element, fileName, options = {}) {
   const {
     padding = '24px 36px',
     targetWidth = 794, // Standar lebar A4 pada 96 DPI
+    footerText = '',   // Teks footer (nomor dokumen) di pojok kiri bawah tiap halaman
   } = options;
 
   // 1. Buat kloning elemen di luar layar
@@ -91,7 +92,55 @@ export async function exportHtmlElementToPdf(element, fileName, options = {}) {
   document.body.appendChild(clone);
 
   try {
-    // 2. Kumpulkan koordinat batas elemen-elemen yang tidak boleh terpotong (tr, thead, header, signature)
+    // 2. Ubah gambar remote menjadi data-URL agar html2canvas bisa membacanya
+    // tanpa bergantung pada header CORS. Kalau gagal, gambar dibiarkan apa adanya
+    // (html2canvas akan menggambarnya bila origin sama / tertangkap cache).
+    const remoteImages = Array.from(clone.querySelectorAll('img[src]'));
+    if (remoteImages.length > 0) {
+      await Promise.all(
+        remoteImages.map(async (img) => {
+          const src = img.getAttribute('src') || '';
+          if (!src || src.startsWith('data:') || src.startsWith('blob:')) return;
+          try {
+            const res = await fetch(src, { credentials: 'include' });
+            if (!res.ok) return;
+            const blob = await res.blob();
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(reader.error);
+              reader.readAsDataURL(blob);
+            });
+            if (typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
+              img.setAttribute('src', dataUrl);
+            }
+          } catch (_) {
+            // biarkan src asli; jangan gagalkan seluruh proses PDF
+          }
+        })
+      );
+    }
+
+    // 3. Tunggu semua gambar selesai dimuat sebelum render.
+    // html2canvas akan menghasilkan kotak kosong jika <img> belum selesai dimuat.
+    const images = Array.from(clone.querySelectorAll('img'));
+    if (images.length > 0) {
+      await Promise.all(
+        images.map(
+          (img) =>
+            new Promise((resolve) => {
+              if (img.complete && img.naturalWidth > 0) return resolve();
+              const done = () => resolve();
+              img.addEventListener('load', done, { once: true });
+              img.addEventListener('error', done, { once: true });
+              // jangan menggantung kalau berkas hilang / lambat
+              setTimeout(done, 5000);
+            })
+        )
+      );
+    }
+
+    // 4. Kumpulkan koordinat batas elemen-elemen yang tidak boleh terpotong (tr, thead, header, signature)
     const cloneRect = clone.getBoundingClientRect();
     const candidateSelectors = [
       '.keep-together',
@@ -113,17 +162,30 @@ export async function exportHtmlElementToPdf(element, fileName, options = {}) {
       let bottom = rect.bottom - cloneRect.top;
       const height = rect.height;
 
-      // Header box harus menjaga minimal 60px konten di bawahnya agar tidak menjadi header yatim
-      if (node.classList.contains('section-header-box') || node.tagName.toLowerCase() === 'thead') {
-        bottom += 60;
+      // Header/thead harus menempel dengan baris data pertama di bawahnya.
+      // Diukur dari elemen nyata (bukan angka tetap) agar tidak "menjalar" ke blok di atasnya.
+      const insideKeepTogether = !!node.parentElement?.closest('.keep-together, [data-no-break="true"]');
+      if (node.classList.contains('section-header-box') && !insideKeepTogether) {
+        const next = node.nextElementSibling;
+        if (next) {
+          const rows = next.tagName.toLowerCase() === 'tr' ? [next] : next.querySelectorAll('tr');
+          const anchorRow = rows[Math.min(1, rows.length - 1)] || next;
+          bottom = Math.max(bottom, anchorRow.getBoundingClientRect().bottom - cloneRect.top);
+        }
+      } else if (node.tagName.toLowerCase() === 'thead') {
+        const firstBodyRow = node.parentElement?.querySelector('tbody tr');
+        if (firstBodyRow) {
+          bottom = Math.max(bottom, firstBodyRow.getBoundingClientRect().bottom - cloneRect.top);
+        }
       }
 
       // Catat elemen yang memiliki tinggi valid dan tidak melebihi 1 halaman penuh
-      if (height > 6 && height < 900) {
+      if (height > 6 && height < 960) {
         noBreakBounds.push({
           top,
           bottom,
           height,
+          isTableRow: node.tagName.toLowerCase() === 'tr',
           isHighPriority:
             node.classList.contains('keep-together') ||
             node.classList.contains('signature-grid') ||
@@ -138,7 +200,7 @@ export async function exportHtmlElementToPdf(element, fileName, options = {}) {
     // Urutkan elemen berdasarkan posisi top
     noBreakBounds.sort((a, b) => a.top - b.top);
 
-    // 3. Render elemen ke canvas resolusi tinggi (2x scale)
+    // 5. Render elemen ke canvas resolusi tinggi (2x scale)
     const canvas = await html2canvas(clone, {
       scale: 2,
       useCORS: true,
@@ -148,13 +210,16 @@ export async function exportHtmlElementToPdf(element, fileName, options = {}) {
 
     const pdf = new jsPDF('p', 'mm', 'a4');
     // Tinggi 1 halaman A4 penuh (297mm) dalam koordinat piksel kanvas
+    const pxPerMm = canvas.width / 210;
     const maxPageCanvasHeight = Math.floor((canvas.width * 297) / 210);
     const canvasScale = canvas.width / clone.clientWidth;
     const ctx = canvas.getContext('2d');
+    const bottomMarginPx = Math.floor((footerText ? 16 : 10) * pxPerMm);
+    const nextTopMarginPx = Math.floor(10 * pxPerMm);
 
     // Cek apakah dokumen surat 1 halaman (seperti Offering Letter) atau hampir muat 1 halaman (toleransi s/d 18%)
     // Otomatis fit 1 halaman penuh (zero orphan signature block)
-    if (options.fitSinglePage || canvas.height <= maxPageCanvasHeight * 1.18) {
+    if (options.fitSinglePage || canvas.height <= (maxPageCanvasHeight - bottomMarginPx) * 1.18) {
       const pageCanvas = document.createElement('canvas');
       pageCanvas.width = canvas.width;
       pageCanvas.height = maxPageCanvasHeight;
@@ -162,7 +227,8 @@ export async function exportHtmlElementToPdf(element, fileName, options = {}) {
       pageCtx.fillStyle = '#ffffff';
       pageCtx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
 
-      const scale = Math.min(1, maxPageCanvasHeight / canvas.height);
+      const availableSingleHeight = maxPageCanvasHeight - bottomMarginPx;
+      const scale = Math.min(1, availableSingleHeight / canvas.height);
       const drawWidth = canvas.width * scale;
       const drawHeight = canvas.height * scale;
       const offsetX = Math.floor((pageCanvas.width - drawWidth) / 2);
@@ -171,6 +237,13 @@ export async function exportHtmlElementToPdf(element, fileName, options = {}) {
 
       const pageImgData = pageCanvas.toDataURL('image/jpeg', 0.98);
       pdf.addImage(pageImgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+
+      if (footerText) {
+        pdf.setFontSize(8);
+        pdf.setTextColor(110, 118, 132);
+        pdf.text(footerText, 8, 292);
+      }
+
       pdf.save(fileName);
       return { success: true, pageCount: 1 };
     }
@@ -178,45 +251,62 @@ export async function exportHtmlElementToPdf(element, fileName, options = {}) {
     let currentY = 0;
     let pageNum = 0;
 
-    // 4. Multi-page Loop dengan perlindungan elemen tidak terpotong
+    // 6. Multi-page Loop dengan perlindungan elemen tidak terpotong & margin aman atas/bawah
     while (currentY < canvas.height) {
-      let sliceHeight = maxPageCanvasHeight;
+      const topMarginPx = pageNum === 0 ? 0 : nextTopMarginPx;
+      const contentAreaHeight = maxPageCanvasHeight - topMarginPx - bottomMarginPx;
+      let sliceHeight = contentAreaHeight;
 
       if (currentY + sliceHeight < canvas.height) {
-        let rawTargetY = currentY + sliceHeight;
-        let adjustedTargetY = rawTargetY;
+        let adjustedTargetY = currentY + sliceHeight;
+        let wasAdjustedByBound = false;
+        let cutAtTableRow = false;
 
-        // Periksa apakah target split memotong elemen tak terputus (noBreakBounds)
-        for (let i = 0; i < noBreakBounds.length; i++) {
-          const bound = noBreakBounds[i];
-          const elTopCanvas = bound.top * canvasScale;
-          const elBottomCanvas = bound.bottom * canvasScale;
+        // Periksa beberapa pass agar pergeseran adjustedTargetY ke atas tidak memotong elemen lain di atasnya
+        for (let pass = 0; pass < 3; pass++) {
+          let changedInPass = false;
+          for (let i = noBreakBounds.length - 1; i >= 0; i--) {
+            const bound = noBreakBounds[i];
+            const elTopCanvas = bound.top * canvasScale;
+            const elBottomCanvas = bound.bottom * canvasScale;
 
-          // Jika garis potong jatuh tepat di tengah elemen
-          if (elTopCanvas < rawTargetY && elBottomCanvas > rawTargetY) {
-            // Potong tepat sebelum elemen dimulai (dengan margin aman 4px)
-            const safeCutY = elTopCanvas - 4 * canvasScale;
-            // Pastikan halaman masih memiliki isi minimal yang memadai (>= 30% tinggi halaman)
-            if (safeCutY > currentY + maxPageCanvasHeight * 0.3) {
-              adjustedTargetY = safeCutY;
-              break;
+            if (elTopCanvas < adjustedTargetY && elBottomCanvas > adjustedTargetY + 3 * canvasScale) {
+              const safeCutY = bound.isTableRow
+                ? Math.floor(elTopCanvas)
+                : Math.floor(elTopCanvas - 2 * canvasScale);
+              // Pastikan halaman masih memiliki isi minimal yang memadai (>= 25% area konten)
+              if (safeCutY > currentY + contentAreaHeight * 0.25 && safeCutY < adjustedTargetY) {
+                adjustedTargetY = safeCutY;
+                wasAdjustedByBound = true;
+                cutAtTableRow = Boolean(bound.isTableRow);
+                changedInPass = true;
+              }
             }
           }
+          if (!changedInPass) break;
         }
 
-        // Cari baris putih kosong di sekitar titik potong yang aman jika memungkinkan
-        const minSearchY = Math.max(currentY + 150, adjustedTargetY - Math.floor(maxPageCanvasHeight * 0.2));
-        const cleanBreakY = findCleanPageBreakY(ctx, canvas.width, adjustedTargetY, minSearchY);
-        sliceHeight = cleanBreakY - currentY;
+        if (cutAtTableRow) {
+          // Potong tepat di garis batas antar-baris tabel agar border tidak tergerus dan scan piksel tidak menggeser ke teks baris atas
+          sliceHeight = adjustedTargetY - currentY;
+        } else {
+          // Cari baris putih kosong di sekitar titik potong yang aman
+          const searchWindow = wasAdjustedByBound
+            ? Math.floor(12 * canvasScale)
+            : Math.floor(contentAreaHeight * 0.15);
+          const minSearchY = Math.max(currentY + 50, adjustedTargetY - searchWindow);
+          const cleanBreakY = findCleanPageBreakY(ctx, canvas.width, adjustedTargetY, minSearchY);
+          sliceHeight = cleanBreakY - currentY;
+        }
       } else {
         sliceHeight = canvas.height - currentY;
       }
 
       if (sliceHeight <= 0) {
-        sliceHeight = maxPageCanvasHeight;
+        sliceHeight = Math.min(contentAreaHeight, canvas.height - currentY);
       }
 
-      // Buat potongan kanvas halaman A4 penuh
+      // Buat potongan kanvas halaman A4 penuh dengan margin atas & bawah aman
       const pageCanvas = document.createElement('canvas');
       pageCanvas.width = canvas.width;
       pageCanvas.height = maxPageCanvasHeight;
@@ -230,7 +320,7 @@ export async function exportHtmlElementToPdf(element, fileName, options = {}) {
         canvas.width,
         sliceHeight,
         0,
-        0,
+        topMarginPx,
         canvas.width,
         sliceHeight
       );
@@ -242,11 +332,18 @@ export async function exportHtmlElementToPdf(element, fileName, options = {}) {
       }
 
       pdf.addImage(pageImgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+
+      if (footerText) {
+        pdf.setFontSize(8);
+        pdf.setTextColor(110, 118, 132);
+        pdf.text(footerText, 8, 292);
+      }
+
       currentY += sliceHeight;
       pageNum++;
     }
 
-    // 5. Download file PDF langsung ke komputer pengguna
+    // 7. Download file PDF langsung ke komputer pengguna
     pdf.save(fileName);
     return { success: true, pageCount: pageNum };
   } finally {
