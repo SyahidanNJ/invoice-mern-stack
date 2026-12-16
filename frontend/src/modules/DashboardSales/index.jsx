@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Layout, Row, Col, Typography, Card, Divider, Spin, message, DatePicker } from 'antd';
+import { Layout, Row, Col, Typography, Card, Divider, Spin, message, DatePicker, Button } from 'antd';
 import axios from 'axios';
 import dayjs from 'dayjs'; // Gunakan dayjs (standar AntD terbaru)
 import { API_BASE_URL } from '@/config/serverApiConfig';
@@ -8,6 +8,7 @@ import {
     EnvironmentOutlined,
     CheckCircleOutlined,
     RiseOutlined,
+    FileExcelOutlined,
 } from '@ant-design/icons';
 
 
@@ -30,6 +31,7 @@ const iconMap = {
 
 function App() {
     const [loading, setLoading] = useState(true);
+    const [exportingYearly, setExportingYearly] = useState(false);
     const [data, setData] = useState(null);
     // State untuk filter tanggal (Default bulan ini)
     const [selectedDate, setSelectedDate] = useState(dayjs());
@@ -60,9 +62,36 @@ function App() {
         if (date) setSelectedDate(date);
     };
 
+    const handleExportYearlyExcel = async () => {
+        const year = selectedDate.year();
+        setExportingYearly(true);
+        try {
+            const response = await axios.get(`${API_BASE_URL}visit/export-yearly`, {
+                params: { year },
+                responseType: 'blob',
+            });
+            const blob = new Blob([response.data], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `Laporan_Kunjungan_Sales_Yearly_${year}.xlsx`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+            message.success(`Laporan Yearly ${year} berhasil diunduh`);
+        } catch (err) {
+            message.error('Gagal mengunduh laporan Excel Yearly');
+        } finally {
+            setExportingYearly(false);
+        }
+    };
+
     return (
         <Layout style={{ minHeight: '100vh' }}>
-            <Header style={{ background: '#fff', padding: '0 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: 'auto', paddingBottom: 16, paddingTop: 16 }}>
+            <Header style={{ background: '#fff', padding: '0 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, height: 'auto', paddingBottom: 16, paddingTop: 16 }}>
                 <div>
                     <Title level={3} style={{ margin: 0 }}>
                         <RiseOutlined style={{ marginRight: 8 }} />
@@ -71,8 +100,8 @@ function App() {
                     <Text type="secondary">Monitoring periode: {selectedDate.format('MMMM YYYY')}</Text>
                 </div>
 
-                {/* FILTER DATEPICKER */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {/* FILTER DATEPICKER & YEARLY EXPORT */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <Text strong>Pilih Periode:</Text>
                     <DatePicker
                         picker="month"
@@ -81,6 +110,14 @@ function App() {
                         allowClear={false}
                         format="MMM YYYY"
                     />
+                    <Button
+                        icon={<FileExcelOutlined />}
+                        loading={exportingYearly}
+                        onClick={handleExportYearlyExcel}
+                        style={{ color: '#217346', borderColor: '#217346', fontWeight: 600 }}
+                    >
+                        Export Excel Yearly ({selectedDate.year()})
+                    </Button>
                 </div>
             </Header>
 
