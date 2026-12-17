@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Card,
   Table,
@@ -18,6 +18,7 @@ import {
   Tooltip,
   Popconfirm,
   Badge,
+  Dropdown,
 } from 'antd';
 import {
   TeamOutlined,
@@ -43,7 +44,7 @@ import {
   MessageOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { jobService, getAssetUrl } from '@/request/jobService';
+import { jobService, getAssetUrl, getDefaultPortalBaseUrl, buildCandidatePortalUrl } from '@/request/jobService';
 import OfficialApplicationModal from './OfficialApplicationModal';
 import HiringRequestModal from './HiringRequestModal';
 import OfferingContractModal from './OfferingContractModal';
@@ -59,7 +60,6 @@ const APPLICANT_STATUS_OPTIONS = [
   { value: 'assessment', label: 'Tahap Tes & Psikotes', color: 'cyan' },
   { value: 'interview_hr', label: 'Wawancara HRD', color: 'purple' },
   { value: 'interview_user', label: 'Wawancara User / Dept Head', color: 'geekblue' },
-  { value: 'offering', label: 'Offering & MCU', color: 'gold' },
   { value: 'pending_hire_approval', label: 'Menunggu Approval Hiring', color: 'volcano' },
   { value: 'hired', label: 'Diterima (Hired)', color: 'success' },
   { value: 'rejected', label: 'Ditolak (Rejected)', color: 'red' },
@@ -70,11 +70,13 @@ export default function RecruitmentApplicantsPage() {
   const [applicants, setApplicants] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 15, total: 0 });
+  const [summary, setSummary] = useState(null);
 
   // Filters
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState([]);
   const [jobFilter, setJobFilter] = useState('all');
+  const [portalBaseUrl, setPortalBaseUrl] = useState(() => getDefaultPortalBaseUrl());
 
   // Detail Modal
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -119,16 +121,22 @@ export default function RecruitmentApplicantsPage() {
   ) => {
     setLoading(true);
     try {
+      const activeStatuses = Array.isArray(status)
+        ? status.filter((s) => s && s !== 'all')
+        : (status && status !== 'all' ? [status] : []);
+
       const res = await jobService.getAllApplicants({
         page,
         limit: pageSize,
         q: q ? q.trim() : undefined,
-        status: status !== 'all' ? status : undefined,
+        status: activeStatuses.length > 0 ? activeStatuses.join(',') : undefined,
+        exclude_rejected: activeStatuses.length === 0 ? 1 : undefined,
         job_id: jobId !== 'all' ? jobId : undefined,
       });
 
       if (res?.success) {
         setApplicants(res.result || res.data || []);
+        setSummary(res.summary || null);
         setPagination({
           current: res.pagination?.page || page,
           pageSize: res.pagination?.limit || pageSize,
@@ -136,6 +144,7 @@ export default function RecruitmentApplicantsPage() {
         });
       } else {
         setApplicants([]);
+        setSummary(null);
       }
     } catch (err) {
       console.error('Error fetching applicants:', err);
@@ -145,15 +154,41 @@ export default function RecruitmentApplicantsPage() {
     }
   };
 
+  const searchTimerRef = useRef(null);
+
   useEffect(() => {
     fetchJobsList();
     fetchApplicants(1, pagination.pageSize, search, statusFilter, jobFilter);
+    jobService
+      .getNotificationSettings()
+      .then((res) => {
+        if (res?.success && res?.data?.portal_base_url) {
+          setPortalBaseUrl(res.data.portal_base_url);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
   }, []);
+
+  const handleSearchChange = (value) => {
+    setSearch(value);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    if (!value) {
+      fetchApplicants(1, pagination.pageSize, '', statusFilter, jobFilter);
+      return;
+    }
+    searchTimerRef.current = setTimeout(() => {
+      fetchApplicants(1, pagination.pageSize, value, statusFilter, jobFilter);
+    }, 350);
+  };
 
   const handleUpdateStatus = async (applicantId, newStatus, customNotes = undefined) => {
     try {
       const payload = { status: newStatus };
       if (customNotes !== undefined) {
+        payload.notes = customNotes;
         payload.stage_notes = customNotes;
       }
       const res = await jobService.updateApplicantStatus(applicantId, payload);
@@ -167,9 +202,10 @@ export default function RecruitmentApplicantsPage() {
   };
 
   const handleOpenStageModal = (applicant, targetStatus) => {
+    const nextStage = targetStatus || applicant.status || 'applied';
     setStageTargetApplicant(applicant);
-    setPendingStageValue(targetStatus || applicant.status || 'applied');
-    setStageNotesText(applicant.stage_notes || '');
+    setPendingStageValue(nextStage);
+    setStageNotesText(nextStage === 'rejected' ? (applicant.rejected_note || '') : (applicant.stage_notes || ''));
     setStageModalVisible(true);
   };
 
@@ -184,17 +220,36 @@ export default function RecruitmentApplicantsPage() {
     }
   };
 
-  const handleCopyPortalLink = (token) => {
-    const portalUrl = `http://localhost/delmargroup/career/?action=candidate-portal&token=${token}`;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(portalUrl);
-      message.success('Link Portal Kandidat berhasil disalin ke Clipboard!');
-    } else {
-      Modal.info({
-        title: 'Link Portal Kandidat',
-        content: <Input.TextArea value={portalUrl} readOnly rows={2} />,
-      });
-    }
+  const handleCopyPortalLink = async (token) => {
+    const portalUrl = buildCandidatePortalUrl(portalBaseUrl, token);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(portalUrl);
+        message.success('Link Portal Kandidat berhasil disalin ke Clipboard!');
+        return;
+      }
+    } catch (_) {}
+
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = portalUrl;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      if (copied) {
+        message.success('Link Portal Kandidat berhasil disalin ke Clipboard!');
+        return;
+      }
+    } catch (_) {}
+
+    Modal.info({
+      title: 'Link Portal Kandidat',
+      content: <Input.TextArea value={portalUrl} readOnly rows={2} />,
+    });
   };
 
   const handleOpenWhatsApp = (record) => {
@@ -204,7 +259,7 @@ export default function RecruitmentApplicantsPage() {
     } else if (!phone.startsWith('62')) {
       phone = '62' + phone;
     }
-    const portalUrl = `http://localhost/delmargroup/career/?action=candidate-portal&token=${record.portal_token || ''}`;
+    const portalUrl = buildCandidatePortalUrl(portalBaseUrl, record.portal_token || '');
     const messageText = `Halo Bapak/Ibu ${record.full_name}, kami dari Tim HRD Delta Marine Group menginfokan terkait lamaran Anda untuk posisi *${record.job_title}*.\n\nSilakan akses portal rekrutmen Anda untuk memantau status atau melengkapi formulir data:\n${portalUrl}\n\nTerima kasih.`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`, '_blank');
   };
@@ -246,6 +301,15 @@ export default function RecruitmentApplicantsPage() {
           : a.hire_approval_status || '-';
       const formattedSalary = a.expected_salary ? Number(a.expected_salary).toLocaleString('id-ID') : '-';
 
+      const formatAppliedWib = (val) => {
+        if (!val) return '-';
+        // hermesdb.js memakai timezone: 'Z' pada MySQL WIB, sehingga digit UTC sudah waktu WIB
+        const d = new Date(val);
+        if (Number.isNaN(d.getTime())) return '-';
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} WIB`;
+      };
+
       return [
         `"${a.application_code || '-'}"`,
         `"${(a.full_name || '').replace(/"/g, '""')}"`,
@@ -263,7 +327,7 @@ export default function RecruitmentApplicantsPage() {
         `"${(a.stage_notes || '-').replace(/"/g, '""')}"`,
         `"${formStatus}"`,
         `"${hireStatus}"`,
-        `"${a.created_at ? dayjs(a.created_at).format('YYYY-MM-DD HH:mm') : '-'}"`,
+        `"${formatAppliedWib(a.created_at)}"`,
       ];
     });
 
@@ -284,7 +348,7 @@ export default function RecruitmentApplicantsPage() {
     try {
       const res = await jobService.resendPortalEmail(applicantId);
       if (res?.success) {
-        message.success('Email undangan portal berhasil dikirim ulang ke kandidat!');
+        message.success(res.message || 'Email undangan portal berhasil dikirim ulang ke kandidat!');
       } else {
         message.error(res?.message || 'Gagal mengirim email portal');
       }
@@ -312,27 +376,37 @@ export default function RecruitmentApplicantsPage() {
     {
       title: 'Pelamar',
       key: 'candidate',
+      width: '26%',
       render: (_, record) => {
         const photoUrl = record.photo_path ? getAssetUrl(record.photo_path) : null;
         return (
-          <Space align="start" size={12}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
             <Avatar
               size={46}
               src={photoUrl}
               icon={<UserOutlined />}
               style={{ backgroundColor: '#1890ff', flexShrink: 0 }}
             />
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Text strong style={{ fontSize: 14 }}>
-                  {record.full_name}
-                </Text>
-                {record.application_code && (
-                  <Tag color="blue" style={{ fontSize: 10, padding: '0 4px', lineHeight: '18px' }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <Text
+                strong
+                style={{
+                  fontSize: 14,
+                  display: 'block',
+                  lineHeight: 1.35,
+                  wordBreak: 'normal',
+                  overflowWrap: 'break-word',
+                }}
+              >
+                {record.full_name}
+              </Text>
+              {record.application_code && (
+                <div style={{ marginTop: 3, marginBottom: 4 }}>
+                  <Tag color="blue" style={{ fontSize: 10, padding: '0 6px', lineHeight: '18px', margin: 0 }}>
                     {record.application_code}
                   </Tag>
-                )}
-              </div>
+                </div>
+              )}
               <div style={{ fontSize: 12, color: '#595959', marginTop: 2 }}>
                 <MailOutlined style={{ marginRight: 4 }} />
                 {record.email}
@@ -347,13 +421,14 @@ export default function RecruitmentApplicantsPage() {
                 </div>
               )}
             </div>
-          </Space>
+          </div>
         );
       },
     },
     {
       title: 'Posisi Dilamar',
       key: 'job',
+      width: '18%',
       render: (_, record) => (
         <div>
           <Text strong style={{ color: '#1890ff' }}>{record.job_title}</Text>
@@ -365,6 +440,7 @@ export default function RecruitmentApplicantsPage() {
     {
       title: 'Status Seleksi & Approval',
       key: 'status_col',
+      width: '22%',
       render: (_, record) => {
         const hireStatus = record.hire_approval_status;
         return (
@@ -436,6 +512,7 @@ export default function RecruitmentApplicantsPage() {
     {
       title: 'Dokumen & Portal',
       key: 'portal_docs',
+      width: '19%',
       render: (_, record) => {
         const cvUrl = record.cv_path ? getAssetUrl(record.cv_path) : null;
         return (
@@ -452,6 +529,35 @@ export default function RecruitmentApplicantsPage() {
               >
                 Unduh CV / Resume
               </Button>
+            )}
+
+            {(record.diploma_path || record.transcript_path) && (
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  items: [
+                    record.diploma_path && {
+                      key: 'diploma',
+                      label: 'Unduh Ijazah Terakhir',
+                      onClick: () => window.open(getAssetUrl(record.diploma_path), '_blank', 'noreferrer'),
+                    },
+                    record.transcript_path && {
+                      key: 'transcript',
+                      label: 'Unduh Transkrip Nilai',
+                      onClick: () => window.open(getAssetUrl(record.transcript_path), '_blank', 'noreferrer'),
+                    },
+                  ].filter(Boolean),
+                }}
+              >
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<FilePdfOutlined style={{ color: '#059669' }} />}
+                  style={{ padding: 0, fontSize: 12 }}
+                >
+                  Unduh Ijazah dan Transkrip Nilai
+                </Button>
+              </Dropdown>
             )}
 
             <Button
@@ -510,6 +616,27 @@ export default function RecruitmentApplicantsPage() {
                   WhatsApp
                 </Button>
               </Space>
+            ) : (record.status === 'hired' || Boolean(record.hired_user_id)) ? (
+              <Space size={8} wrap>
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<SendOutlined style={{ color: '#059669' }} />}
+                  onClick={() => handleResendPortalEmail(record.id)}
+                  style={{ padding: 0, fontSize: 11, color: '#059669', fontWeight: 600 }}
+                >
+                  Kirim Akses HRMS
+                </Button>
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<MessageOutlined style={{ color: '#25D366' }} />}
+                  onClick={() => handleOpenWhatsApp(record)}
+                  style={{ padding: 0, fontSize: 11, color: '#25D366' }}
+                >
+                  WhatsApp
+                </Button>
+              </Space>
             ) : (
               <Space size={8} wrap>
                 <Button
@@ -539,23 +666,30 @@ export default function RecruitmentApplicantsPage() {
     {
       title: 'Aksi HR',
       key: 'action',
+      width: '15%',
       render: (_, record) => {
-        const isHired = record.status === 'hired' || record.hired_user_id;
-        const canRequestHire = !isHired && record.hire_approval_status !== 'pending' && record.hire_approval_status !== 'approved';
+        const isHired = record.status === 'hired' || Boolean(record.hired_user_id);
+        const isConverted = Boolean(record.hired_user_id);
+        const canConvertToEmployee = record.status === 'hired' && !isConverted;
+        // Hiring hanya diajukan dari tahap Interview User (selaras dengan guard backend)
+        const canEnterHiringFlow = record.status === 'interview_user';
+        const canRequestHire = canEnterHiringFlow
+          && !isHired
+          && record.hire_approval_status !== 'pending'
+          && record.hire_approval_status !== 'approved';
 
         return (
           <Space direction="vertical" size={4}>
             <Space size={4}>
-              <Tooltip title="Lihat detail pelamar">
-                <Button
-                  size="small"
-                  icon={<EyeOutlined />}
-                  onClick={() => {
-                    setSelectedApplicant(record);
-                    setDetailModalVisible(true);
-                  }}
-                />
-              </Tooltip>
+              <Button
+                size="small"
+                onClick={() => {
+                  setSelectedApplicant(record);
+                  setDetailModalVisible(true);
+                }}
+              >
+                Lihat Detail
+              </Button>
 
               {canRequestHire && (
                 <Tooltip title="Ajukan Persetujuan Hiring ke User/Manager/Direktur">
@@ -575,11 +709,11 @@ export default function RecruitmentApplicantsPage() {
               )}
             </Space>
 
-            {isHired ? (
+            {isConverted ? (
               <Tag color="success" icon={<CheckCircleOutlined />}>
-                Karyawan #{record.hired_user_id || 'Aktif'}
+                Karyawan #{record.hired_user_id}
               </Tag>
-            ) : (
+            ) : canConvertToEmployee ? (
               <Popconfirm
                 title="Konversi Pelamar ke Karyawan"
                 description={`Jadikan ${record.full_name} sebagai karyawan resmi di sistem backoffice? NIP dan akun dibuat otomatis.`}
@@ -596,17 +730,23 @@ export default function RecruitmentApplicantsPage() {
                   Jadikan Karyawan
                 </Button>
               </Popconfirm>
-            )}
+            ) : null}
           </Space>
         );
       },
     },
   ];
 
-  const totalCount = pagination.total || applicants.length;
-  const hiredCount = applicants.filter((a) => a.status === 'hired' || a.hired_user_id).length;
-  const pendingHireCount = applicants.filter((a) => a.hire_approval_status === 'pending').length;
-  const completedFormsCount = applicants.filter((a) => a.biodata_completed_at).length;
+  const totalCount = summary ? summary.total : (pagination.total || applicants.length);
+  const hiredCount = summary
+    ? summary.hired
+    : applicants.filter((a) => a.status === 'hired' || a.hired_user_id).length;
+  const pendingHireCount = summary
+    ? summary.pending_hire
+    : applicants.filter((a) => a.hire_approval_status === 'pending').length;
+  const completedFormsCount = summary
+    ? summary.completed_forms
+    : applicants.filter((a) => a.biodata_completed_at).length;
 
   return (
     <div style={{ padding: '4px 0' }}>
@@ -667,13 +807,16 @@ export default function RecruitmentApplicantsPage() {
       <Card bordered={false} style={{ borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
         {/* Filter Bar */}
         <Row gutter={[12, 12]} style={{ marginBottom: 16 }} align="middle">
-          <Col xs={24} sm={10} md={9}>
+          <Col xs={24} sm={10} md={10}>
             <Input
-              placeholder="Cari pelamar..."
+              placeholder="Cari nama pelamar..."
               prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onPressEnter={() => fetchApplicants(1, pagination.pageSize, search, statusFilter, jobFilter)}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onPressEnter={() => {
+                if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+                fetchApplicants(1, pagination.pageSize, search, statusFilter, jobFilter);
+              }}
               allowClear
             />
           </Col>
@@ -682,6 +825,7 @@ export default function RecruitmentApplicantsPage() {
               style={{ width: '100%' }}
               value={jobFilter}
               onChange={(val) => {
+                if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
                 setJobFilter(val);
                 fetchApplicants(1, pagination.pageSize, search, statusFilter, val);
               }}
@@ -694,34 +838,77 @@ export default function RecruitmentApplicantsPage() {
               ))}
             </Select>
           </Col>
-          <Col xs={12} sm={6} md={5}>
+          <Col xs={12} sm={6} md={6}>
             <Select
+              mode="multiple"
+              allowClear
+              maxTagCount={0}
+              maxTagPlaceholder={(omittedValues) => `${omittedValues.length} Status Dipilih`}
+              placeholder="Semua Status"
               style={{ width: '100%' }}
               value={statusFilter}
               onChange={(val) => {
-                setStatusFilter(val);
-                fetchApplicants(1, pagination.pageSize, search, val, jobFilter);
+                if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+                const nextVal = Array.isArray(val) ? val : [];
+                setStatusFilter(nextVal);
+                fetchApplicants(1, pagination.pageSize, search, nextVal, jobFilter);
               }}
             >
-              <Option value="all">Semua Status</Option>
-              {APPLICANT_STATUS_OPTIONS.map((opt) => (
+              {APPLICANT_STATUS_OPTIONS.filter((opt) => opt.value !== 'rejected').map((opt) => (
                 <Option key={opt.value} value={opt.value}>
                   {opt.label}
                 </Option>
               ))}
             </Select>
           </Col>
-          <Col xs={24} sm={2} md={2}>
-            <Button
-              type="primary"
-              icon={<SearchOutlined />}
-              onClick={() => fetchApplicants(1, pagination.pageSize, search, statusFilter, jobFilter)}
-              style={{ width: '100%' }}
-            >
-              Filter
-            </Button>
-          </Col>
         </Row>
+
+        {statusFilter.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 6,
+              marginBottom: 14,
+              marginTop: -4,
+            }}
+          >
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              Filter Status Aktif:
+            </Text>
+            {statusFilter.map((val) => {
+              const opt = APPLICANT_STATUS_OPTIONS.find((o) => o.value === val);
+              return (
+                <Tag
+                  key={val}
+                  color={opt?.color || 'default'}
+                  closable
+                  onClose={(e) => {
+                    e.preventDefault();
+                    const nextVal = statusFilter.filter((s) => s !== val);
+                    setStatusFilter(nextVal);
+                    fetchApplicants(1, pagination.pageSize, search, nextVal, jobFilter);
+                  }}
+                  style={{ margin: 0 }}
+                >
+                  {opt?.label || val}
+                </Tag>
+              );
+            })}
+            <Button
+              type="link"
+              size="small"
+              onClick={() => {
+                setStatusFilter([]);
+                fetchApplicants(1, pagination.pageSize, search, [], jobFilter);
+              }}
+              style={{ padding: '0 4px', fontSize: 12 }}
+            >
+              Reset
+            </Button>
+          </div>
+        )}
 
         <Table
           rowKey="id"
@@ -768,7 +955,7 @@ export default function RecruitmentApplicantsPage() {
             </Button>
           ),
         ]}
-        width={720}
+        width={860}
       >
         {selectedApplicant && (
           <div>
@@ -791,7 +978,13 @@ export default function RecruitmentApplicantsPage() {
               </div>
             </div>
 
-            <Descriptions bordered size="small" column={2}>
+            <Descriptions
+              bordered
+              size="small"
+              column={2}
+              labelStyle={{ whiteSpace: 'nowrap', width: 150 }}
+              contentStyle={{ wordBreak: 'break-word' }}
+            >
               <Descriptions.Item label="NIK / No. KTP"><strong>{selectedApplicant.nik || '-'}</strong></Descriptions.Item>
               <Descriptions.Item label="Email">{selectedApplicant.email}</Descriptions.Item>
               <Descriptions.Item label="Nomor Telepon/WA">{selectedApplicant.phone}</Descriptions.Item>
@@ -855,14 +1048,23 @@ export default function RecruitmentApplicantsPage() {
       <Modal
         title={
           <Space>
-            <EditOutlined style={{ color: '#0284c7' }} />
-            <span>Update Tahap Seleksi & Catatan Portal Kandidat</span>
+            {pendingStageValue === 'rejected' ? (
+              <CloseCircleOutlined style={{ color: '#dc2626' }} />
+            ) : (
+              <EditOutlined style={{ color: '#0284c7' }} />
+            )}
+            <span>
+              {pendingStageValue === 'rejected'
+                ? 'Tolak Pelamar (Pindahkan ke Pelamar Ditolak)'
+                : 'Update Tahap Seleksi & Catatan Portal Kandidat'}
+            </span>
           </Space>
         }
         open={stageModalVisible}
         onCancel={() => setStageModalVisible(false)}
         onOk={handleConfirmStageUpdate}
-        okText="Simpan & Kirim Update"
+        okText={pendingStageValue === 'rejected' ? 'Tolak Pelamar' : 'Simpan & Kirim Update'}
+        okButtonProps={pendingStageValue === 'rejected' ? { danger: true } : undefined}
         cancelText="Batal"
         confirmLoading={updatingStage}
       >
@@ -875,7 +1077,14 @@ export default function RecruitmentApplicantsPage() {
               <Text strong>Pilih Tahap Seleksi (Lifecycle State):</Text>
               <Select
                 value={pendingStageValue}
-                onChange={setPendingStageValue}
+                onChange={(val) => {
+                  setPendingStageValue(val);
+                  if (val === 'rejected') {
+                    setStageNotesText(stageTargetApplicant.rejected_note || '');
+                  } else if (pendingStageValue === 'rejected') {
+                    setStageNotesText(stageTargetApplicant.stage_notes || '');
+                  }
+                }}
                 style={{ width: '100%', marginTop: 6 }}
               >
                 {APPLICANT_STATUS_OPTIONS.map((opt) => {
@@ -889,15 +1098,28 @@ export default function RecruitmentApplicantsPage() {
               </Select>
             </div>
             <div>
-              <Text strong>Pesan / Instruksi HR untuk Kandidat (Tampil Live di Portal):</Text>
+              <Text strong>
+                {pendingStageValue === 'rejected'
+                  ? 'Note Penolakan / Talent Pool Internal HR (Opsional):'
+                  : 'Pesan / Instruksi HR untuk Kandidat (Tampil Live di Portal):'}
+              </Text>
+              {pendingStageValue === 'rejected' && (
+                <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                  Catatan ini bersifat internal HR (tidak dikirim ke email/portal kandidat) dan tampil di menu Pelamar Ditolak.
+                </div>
+              )}
               <TextArea
                 rows={4}
                 value={stageNotesText}
                 onChange={(e) => setStageNotesText(e.target.value)}
-                placeholder="Tuliskan catatan tahapan / jadwal wawancara..."
+                placeholder={
+                  pendingStageValue === 'rejected'
+                    ? 'Opsional — contoh: Kandidat potensial, hold untuk posisi lain / belum sesuai kualifikasi...'
+                    : 'Tuliskan catatan tahapan / jadwal wawancara...'
+                }
                 style={{ marginTop: 6 }}
               />
-              </div>
+            </div>
           </div>
         )}
       </Modal>

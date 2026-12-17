@@ -84,6 +84,7 @@ const TarikAbsen = lazy(() => import('@/pages/TarikAbsen'));
 const FactoryAttendance = lazy(() => import('@/pages/FactoryAttendance'));
 const RecruitmentJobs = lazy(() => import('@/pages/Recruitment'));
 const RecruitmentApplicants = lazy(() => import('@/pages/Recruitment/ApplicantsPage'));
+const RecruitmentRejectedApplicants = lazy(() => import('@/pages/Recruitment/RejectedApplicantsPage'));
 const RecruitmentApprovals = lazy(() => import('@/pages/Recruitment/ApprovalsPage'));
 const RecruitmentBroadcast = lazy(() => import('@/pages/Recruitment/EmailBroadcastPage'));
 const RecruitmentApprovalSettings = lazy(() => import('@/pages/Recruitment/ApprovalSettingsPage'));
@@ -362,6 +363,10 @@ let routes = {
     {
       path: '/recruitment/applicants',
       element: <RecruitmentApplicants />,
+    },
+    {
+      path: '/recruitment/rejected',
+      element: <RecruitmentRejectedApplicants />,
     },
     {
       path: '/recruitment/approvals',

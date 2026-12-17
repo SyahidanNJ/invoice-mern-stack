@@ -15,6 +15,7 @@ import {
   Alert,
   Tooltip,
   Tag,
+  List,
 } from 'antd';
 import {
   SettingOutlined,
@@ -29,8 +30,13 @@ import {
   ThunderboltOutlined,
   ApiOutlined,
   InfoCircleOutlined,
+  BellOutlined,
+  MailOutlined,
+  PlusOutlined,
+  DeleteOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
-import { jobService } from '@/request/jobService';
+import { jobService, getDefaultPortalBaseUrl } from '@/request/jobService';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -51,10 +57,27 @@ export default function EmailConfigPage() {
   // Load Settings
   const [hasStoredPassword, setHasStoredPassword] = useState(false);
 
+  // Daftar penerima Email HRD & Push Notification Hermes
+  const [systemUsers, setSystemUsers] = useState([]);
+  const [hrdEmailRecipients, setHrdEmailRecipients] = useState([]);
+  const [hrdPushRecipients, setHrdPushRecipients] = useState([]);
+  const [selectedEmailUserId, setSelectedEmailUserId] = useState(undefined);
+  const [selectedPushUserId, setSelectedPushUserId] = useState(undefined);
+  const [testPushUserId, setTestPushUserId] = useState(undefined);
+  const [testingPush, setTestingPush] = useState(false);
+
   const fetchSettings = async () => {
     setLoading(true);
     try {
-      const res = await jobService.getNotificationSettings();
+      const [res, usersRes] = await Promise.all([
+        jobService.getNotificationSettings(),
+        jobService.getSystemUsers().catch(() => ({ success: false, data: [] })),
+      ]);
+
+      if (usersRes?.success && Array.isArray(usersRes.data)) {
+        setSystemUsers(usersRes.data);
+      }
+
       if (res.success && res.data) {
         setHasStoredPassword(Boolean(res.data.smtp_has_pass));
         form.setFieldsValue({
@@ -66,8 +89,16 @@ export default function EmailConfigPage() {
           smtp_from_name: res.data.smtp_from_name || 'Delta Marine Group HRD & Recruitment',
           smtp_from_email: res.data.smtp_from_email || 'recruitment@delmargroup.id',
           recruitment_team_email: res.data.recruitment_team_email || 'recruitment@delmargroup.id',
-          portal_base_url: res.data.portal_base_url || 'http://localhost/delmargroup/career/',
+          portal_base_url: res.data.portal_base_url || getDefaultPortalBaseUrl(),
+          hrd_notif_enabled: res.data.hrd_notif_enabled !== false && res.data.hrd_notif_enabled !== 'false',
+          hermes_notif_endpoint: res.data.hermes_notif_endpoint || 'http://123.255.202.38:3000/api/notif/submit/',
         });
+        setHrdEmailRecipients(
+          Array.isArray(res.data.hrd_email_recipients) ? res.data.hrd_email_recipients : []
+        );
+        setHrdPushRecipients(
+          Array.isArray(res.data.hrd_push_recipients) ? res.data.hrd_push_recipients : []
+        );
         if (!testEmailInput) {
           setTestEmailInput(res.data.recruitment_team_email || 'recruitment@delmargroup.id');
         }
@@ -84,6 +115,111 @@ export default function EmailConfigPage() {
     fetchSettings();
   }, []);
 
+  const handleAddEmailRecipient = () => {
+    if (!selectedEmailUserId) {
+      message.warning('Pilih karyawan terlebih dahulu.');
+      return;
+    }
+    const userObj = systemUsers.find((u) => Number(u.id) === Number(selectedEmailUserId));
+    if (!userObj || !userObj.email) {
+      message.warning('Karyawan yang dipilih belum memiliki alamat email.');
+      return;
+    }
+    const email = String(userObj.email).trim().toLowerCase();
+    if (hrdEmailRecipients.some((r) => String(r.email || '').toLowerCase() === email)) {
+      message.info('Karyawan tersebut sudah ada di daftar penerima email.');
+      return;
+    }
+    setHrdEmailRecipients((prev) => [
+      ...prev,
+      {
+        user_id: Number(userObj.id),
+        name: userObj.name || userObj.username,
+        email,
+        department: userObj.department || '',
+        position: userObj.position || '',
+      },
+    ]);
+    setSelectedEmailUserId(undefined);
+  };
+
+  const handleRemoveEmailRecipient = (emailToRemove) => {
+    setHrdEmailRecipients((prev) =>
+      prev.filter((r) => String(r.email || '').toLowerCase() !== String(emailToRemove || '').toLowerCase())
+    );
+  };
+
+  const handleAddPushRecipient = () => {
+    if (!selectedPushUserId) {
+      message.warning('Pilih karyawan terlebih dahulu.');
+      return;
+    }
+    const userObj = systemUsers.find((u) => Number(u.id) === Number(selectedPushUserId));
+    if (!userObj) return;
+    if (hrdPushRecipients.some((r) => Number(r.user_id) === Number(userObj.id))) {
+      message.info('Karyawan tersebut sudah ada di daftar penerima Push Notif.');
+      return;
+    }
+    setHrdPushRecipients((prev) => [
+      ...prev,
+      {
+        user_id: Number(userObj.id),
+        name: userObj.name || userObj.username,
+        email: userObj.email ? String(userObj.email).trim().toLowerCase() : '',
+        department: userObj.department || '',
+        position: userObj.position || '',
+      },
+    ]);
+    setSelectedPushUserId(undefined);
+  };
+
+  const resolveRecipientMeta = (item) => {
+    const matched = systemUsers.find(
+      (u) =>
+        (item.user_id && Number(u.id) === Number(item.user_id)) ||
+        (item.email && u.email && String(u.email).trim().toLowerCase() === String(item.email).trim().toLowerCase())
+    );
+    return {
+      user_id: item.user_id || matched?.id || null,
+      name: item.name || matched?.name || matched?.username || 'Tim HRD',
+      email: item.email || (matched?.email ? String(matched.email).trim().toLowerCase() : ''),
+      position: item.position || matched?.position || '',
+      department: item.department || matched?.department || '',
+    };
+  };
+
+  const handleRemovePushRecipient = (userIdToRemove) => {
+    setHrdPushRecipients((prev) => prev.filter((r) => Number(r.user_id) !== Number(userIdToRemove)));
+  };
+
+  const handleTestPush = async () => {
+    if (!testPushUserId) {
+      message.warning('Pilih karyawan tujuan uji coba terlebih dahulu.');
+      return;
+    }
+    const userObj = systemUsers.find((u) => Number(u.id) === Number(testPushUserId));
+    const userName = userObj?.name || userObj?.username || `User #${testPushUserId}`;
+    setTestingPush(true);
+    try {
+      const endpointVal = form.getFieldValue('hermes_notif_endpoint');
+      const res = await jobService.testPushNotif({
+        user_id: testPushUserId,
+        user_name: userName,
+        hermes_notif_endpoint: endpointVal,
+      });
+      if (res.success) {
+        message.success(res.message || `Push notification berhasil dikirim ke ${userName}.`);
+      } else {
+        message.error(res.message || `Gagal mengirim push notification ke ${userName}.`);
+      }
+    } catch (err) {
+      const errMsg = err?.response?.data?.message || err.message || 'Gagal mengirim push notification.';
+      message.error(errMsg);
+    } finally {
+      setTestingPush(false);
+    }
+  };
+
   const handleSave = async (values) => {
     setSaving(true);
     try {
@@ -98,11 +234,15 @@ export default function EmailConfigPage() {
           smtp_from_email: values.smtp_from_email,
           recruitment_team_email: values.recruitment_team_email,
           portal_base_url: values.portal_base_url,
+          hrd_notif_enabled: values.hrd_notif_enabled ? 'true' : 'false',
+          hermes_notif_endpoint: (values.hermes_notif_endpoint || '').trim() || 'http://123.255.202.38:3000/api/notif/submit/',
+          hrd_email_recipients: hrdEmailRecipients,
+          hrd_push_recipients: hrdPushRecipients,
         },
       };
       const res = await jobService.updateNotificationSettings(payload);
       if (res.success) {
-        message.success('Konfigurasi email & SMTP berhasil disimpan.');
+        message.success('Konfigurasi email, SMTP & penerima notifikasi HRD berhasil disimpan.');
       } else {
         message.error(res.message || 'Gagal menyimpan konfigurasi.');
       }
@@ -242,7 +382,7 @@ export default function EmailConfigPage() {
         <Row justify="space-between" align="middle">
           <Col>
             <Title level={3} style={{ margin: 0, color: '#0e3a64' }}>
-              Konfigurasi Email
+              Konfigurasi Email &amp; Notifikasi
             </Title>
           </Col>
           <Col>
@@ -534,6 +674,235 @@ export default function EmailConfigPage() {
             </Card>
           </Col>
         </Row>
+
+        {/* Baris Bawah: Notifikasi Otomatis HRD (Email + Push Notif Hermes) */}
+        <Card
+          title={
+            <Space>
+              <BellOutlined style={{ color: '#0e3a64' }} />
+              <span>Notifikasi Otomatis HRD</span>
+            </Space>
+          }
+          bordered={false}
+          style={{ borderRadius: 10, marginTop: 20, boxShadow: '0 2px 10px rgba(0,0,0,0.03)' }}
+          extra={
+            <Form.Item name="hrd_notif_enabled" valuePropName="checked" style={{ marginBottom: 0 }}>
+              <Switch checkedChildren="Aktif" unCheckedChildren="Nonaktif" />
+            </Form.Item>
+          }
+        >
+          <Paragraph style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>
+            Notifikasi otomatis dikirim ke daftar penerima di bawah setiap kali pelamar <strong>menyelesaikan Formulir Lengkap</strong> di Portal Kandidat atau dinyatakan <strong>Hired / Onboard</strong>. Jangan lupa klik <strong>Simpan Konfigurasi</strong> di kanan atas setelah menambah/menghapus penerima.
+          </Paragraph>
+
+          <Row gutter={[20, 20]}>
+            <Col xs={24} lg={12}>
+              <Form.Item
+                label="Endpoint Push Notification Hermes"
+                name="hermes_notif_endpoint"
+                style={{ marginBottom: 20 }}
+              >
+                <Input placeholder="http://123.255.202.38:3000/api/notif/submit/" prefix={<ApiOutlined />} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} lg={12}>
+              <Form.Item label="Uji Coba Push Notification Hermes" style={{ marginBottom: 20 }}>
+                <Space.Compact style={{ width: '100%' }}>
+                  <Select
+                    showSearch
+                    allowClear
+                    placeholder="Cari & pilih karyawan untuk test push notif..."
+                    value={testPushUserId}
+                    onChange={(val) => setTestPushUserId(val)}
+                    style={{ width: '78%' }}
+                    optionFilterProp="label"
+                    options={systemUsers.map((u) => ({
+                      value: u.id,
+                      label: `${u.name || u.username} — ${u.email}${u.position ? ` (${u.position})` : ''}`,
+                    }))}
+                  />
+                  <Button
+                    type="primary"
+                    icon={<SendOutlined />}
+                    loading={testingPush}
+                    onClick={handleTestPush}
+                    style={{ width: '22%', background: '#0e3a64', borderColor: '#0e3a64' }}
+                  >
+                    Test Push
+                  </Button>
+                </Space.Compact>
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={[20, 20]}>
+            {/* Daftar 1: Penerima Email HRD */}
+            <Col xs={24} lg={12}>
+              <div
+                style={{
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 10,
+                  padding: 16,
+                  background: '#fcfdff',
+                  height: '100%',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                  <Space>
+                    <MailOutlined style={{ color: '#0284c7' }} />
+                    <Text strong style={{ color: '#0e3a64' }}>
+                      Daftar Penerima Email HRD
+                    </Text>
+                  </Space>
+                  <Tag color="blue">{hrdEmailRecipients.length} penerima</Tag>
+                </div>
+
+                <Space.Compact style={{ width: '100%', marginBottom: 12 }}>
+                  <Select
+                    showSearch
+                    allowClear
+                    placeholder="Cari & pilih karyawan penerima email..."
+                    value={selectedEmailUserId}
+                    onChange={(val) => setSelectedEmailUserId(val)}
+                    style={{ width: '80%' }}
+                    optionFilterProp="label"
+                    options={systemUsers.map((u) => ({
+                      value: u.id,
+                      label: `${u.name || u.username} — ${u.email}${u.position ? ` (${u.position})` : ''}`,
+                    }))}
+                  />
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    onClick={handleAddEmailRecipient}
+                    style={{ width: '20%', background: '#0e3a64', borderColor: '#0e3a64' }}
+                  >
+                    Tambah
+                  </Button>
+                </Space.Compact>
+
+                <List
+                  size="small"
+                  bordered
+                  dataSource={hrdEmailRecipients}
+                  locale={{ emptyText: 'Belum ada penerima email HRD.' }}
+                  style={{ background: '#ffffff', borderRadius: 8 }}
+                  renderItem={(rawItem) => {
+                    const item = resolveRecipientMeta(rawItem);
+                    return (
+                      <List.Item
+                        actions={[
+                          <Button
+                            key="del"
+                            type="text"
+                            danger
+                            size="small"
+                            icon={<DeleteOutlined />}
+                            onClick={() => handleRemoveEmailRecipient(rawItem.email)}
+                          />,
+                        ]}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                          <UserOutlined style={{ color: '#0e3a64', marginTop: 3, fontSize: 15 }} />
+                          <div style={{ lineHeight: 1.45 }}>
+                            <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>{item.name}</div>
+                            <div style={{ fontSize: 12, color: '#475569' }}>
+                              {[item.position, item.department].filter(Boolean).join(' • ') || 'Karyawan HRMS'}
+                            </div>
+                            {item.email && <div style={{ fontSize: 12, color: '#64748b' }}>{item.email}</div>}
+                          </div>
+                        </div>
+                      </List.Item>
+                    );
+                  }}
+                />
+              </div>
+            </Col>
+
+            {/* Daftar 2: Penerima Push Notif Hermes */}
+            <Col xs={24} lg={12}>
+              <div
+                style={{
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 10,
+                  padding: 16,
+                  background: '#fcfdff',
+                  height: '100%',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                  <Space>
+                    <BellOutlined style={{ color: '#16a34a' }} />
+                    <Text strong style={{ color: '#0e3a64' }}>
+                      Daftar Penerima Push Notif Hermes
+                    </Text>
+                  </Space>
+                  <Tag color="blue">{hrdPushRecipients.length} penerima</Tag>
+                </div>
+
+                <Space.Compact style={{ width: '100%', marginBottom: 12 }}>
+                  <Select
+                    showSearch
+                    allowClear
+                    placeholder="Cari & pilih karyawan penerima push notif..."
+                    value={selectedPushUserId}
+                    onChange={(val) => setSelectedPushUserId(val)}
+                    style={{ width: '80%' }}
+                    optionFilterProp="label"
+                    options={systemUsers.map((u) => ({
+                      value: u.id,
+                      label: `${u.name || u.username} — ${u.email}${u.position ? ` (${u.position})` : ''}`,
+                    }))}
+                  />
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    onClick={handleAddPushRecipient}
+                    style={{ width: '20%', background: '#0e3a64', borderColor: '#0e3a64' }}
+                  >
+                    Tambah
+                  </Button>
+                </Space.Compact>
+
+                <List
+                  size="small"
+                  bordered
+                  dataSource={hrdPushRecipients}
+                  locale={{ emptyText: 'Belum ada penerima Push Notif Hermes.' }}
+                  style={{ background: '#ffffff', borderRadius: 8 }}
+                  renderItem={(rawItem) => {
+                    const item = resolveRecipientMeta(rawItem);
+                    return (
+                      <List.Item
+                        actions={[
+                          <Button
+                            key="del"
+                            type="text"
+                            danger
+                            size="small"
+                            icon={<DeleteOutlined />}
+                            onClick={() => handleRemovePushRecipient(rawItem.user_id)}
+                          />,
+                        ]}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                          <UserOutlined style={{ color: '#0e3a64', marginTop: 3, fontSize: 15 }} />
+                          <div style={{ lineHeight: 1.45 }}>
+                            <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>{item.name}</div>
+                            <div style={{ fontSize: 12, color: '#475569' }}>
+                              {[item.position, item.department].filter(Boolean).join(' • ') || 'Karyawan HRMS'}
+                            </div>
+                            {item.email && <div style={{ fontSize: 12, color: '#64748b' }}>{item.email}</div>}
+                          </div>
+                        </div>
+                      </List.Item>
+                    );
+                  }}
+                />
+              </div>
+            </Col>
+          </Row>
+        </Card>
       </Form>
     </div>
   );

@@ -51,11 +51,14 @@ export default function ApprovalSettingsPage() {
   // Workflow Steps State
   const [jobSteps, setJobSteps] = useState([]);
   const [hireSteps, setHireSteps] = useState([]);
+  const [systemUsers, setSystemUsers] = useState([]);
 
   // Modal State for Step Editing/Adding
   const [modalVisible, setModalVisible] = useState(false);
   const [modalWorkflow, setModalWorkflow] = useState('job_posting'); // 'job_posting' | 'applicant_hiring'
   const [editingIndex, setEditingIndex] = useState(null); // null = new, number = edit index
+  const isExternalWatch = Form.useWatch('is_external', stepModalForm);
+  const jobMultistepWatch = Form.useWatch('job_approval_multistep', toggleForm);
 
   // Fetch Settings and Steps from Server
   const fetchData = async () => {
@@ -79,6 +82,16 @@ export default function ApprovalSettingsPage() {
       if (stepsRes.success && stepsRes.data) {
         setJobSteps(stepsRes.data.job_posting || []);
         setHireSteps(stepsRes.data.applicant_hiring || []);
+      }
+
+      // 3. Fetch Active Backoffice System Users for Approver Dropdown
+      try {
+        const usersRes = await jobService.getSystemUsers();
+        if (usersRes.success && Array.isArray(usersRes.data)) {
+          setSystemUsers(usersRes.data);
+        }
+      } catch (uErr) {
+        console.warn('Gagal memuat daftar user sistem:', uErr);
       }
     } catch (err) {
       console.error(err);
@@ -150,7 +163,8 @@ export default function ApprovalSettingsPage() {
       fetchData();
     } catch (err) {
       console.error(err);
-      message.error('Terjadi kesalahan: ' + (err.message || 'Gagal menyimpan'));
+      const errMsg = err?.response?.data?.message || err.message || 'Gagal menyimpan';
+      message.error(errMsg);
     } finally {
       setSaving(false);
     }
@@ -166,6 +180,7 @@ export default function ApprovalSettingsPage() {
       role_name: '',
       approver_name: '',
       approver_email: '',
+      selected_user_id: undefined,
       is_external: false,
       sla_hours: 48,
     });
@@ -178,15 +193,31 @@ export default function ApprovalSettingsPage() {
     setEditingIndex(index);
     const list = workflowCode === 'job_posting' ? jobSteps : hireSteps;
     const item = list[index];
+    const matchedUser = !item.is_external
+      ? systemUsers.find(
+          (u) => (u.email || '').trim().toLowerCase() === (item.approver_email || '').trim().toLowerCase()
+        )
+      : null;
     stepModalForm.setFieldsValue({
       step_label: item.step_label,
       role_name: item.role_name,
       approver_name: item.approver_name,
       approver_email: item.approver_email,
+      selected_user_id: matchedUser ? matchedUser.id : undefined,
       is_external: Boolean(item.is_external),
       sla_hours: item.sla_hours || 48,
     });
     setModalVisible(true);
+  };
+
+  const handleSelectSystemUser = (userId) => {
+    const u = systemUsers.find((item) => item.id === userId);
+    if (!u) return;
+    stepModalForm.setFieldsValue({
+      approver_name: u.name || u.username || '',
+      approver_email: u.email || '',
+      role_name: stepModalForm.getFieldValue('role_name') || u.position || u.department || '',
+    });
   };
 
   // Delete Step
@@ -306,7 +337,7 @@ export default function ApprovalSettingsPage() {
       },
     },
     {
-      title: 'Nama Approver (Manual)',
+      title: 'Nama Approver',
       dataIndex: 'approver_name',
       key: 'approver_name',
       render: (val) => (
@@ -458,7 +489,12 @@ export default function ApprovalSettingsPage() {
                 label="Aktifkan Persetujuan Bertingkat (Multi-Step)"
                 name="job_approval_multistep"
                 valuePropName="checked"
-                >
+                extra={
+                  jobMultistepWatch === false
+                    ? 'Nonaktif: Cukup 1 persetujuan dari salah satu approver yang terdaftar (tidak harus berurutan).'
+                    : 'Aktif: Persetujuan wajib berurutan dari Tahap 1 hingga Tahap Final.'
+                }
+              >
                 <Switch checkedChildren="Aktif" unCheckedChildren="Nonaktif" />
               </Form.Item>
             </Col>
@@ -514,15 +550,6 @@ export default function ApprovalSettingsPage() {
             Kebijakan Eksekusi Alur Hiring:
           </Title>
           <Row gutter={[24, 16]}>
-            <Col xs={24} md={12}>
-              <Form.Item
-                label="Wajib Ada Dokumen Offering Letter Sebelum Final Approval"
-                name="hire_require_offering"
-                valuePropName="checked"
-                >
-                <Switch checkedChildren="Wajib" unCheckedChildren="Opsional" />
-              </Form.Item>
-            </Col>
             <Col xs={24} md={12}>
               <Form.Item
                 label="Wajib NIK Terverifikasi Valid Sebelum Approval"
@@ -601,13 +628,72 @@ export default function ApprovalSettingsPage() {
           </Form.Item>
 
           <Row gutter={16}>
+            <Col span={14}>
+              <Form.Item
+                label="Tipe Pengguna Approver"
+                name="is_external"
+                valuePropName="checked"
+              >
+                <Switch
+                  checkedChildren="Bukan User Sistem (Eksternal)"
+                  unCheckedChildren="User Sistem Backoffice"
+                  onChange={(checked) => {
+                    if (checked) {
+                      stepModalForm.setFieldsValue({ selected_user_id: undefined });
+                    } else {
+                      stepModalForm.setFieldsValue({
+                        selected_user_id: undefined,
+                        approver_name: '',
+                        approver_email: '',
+                      });
+                    }
+                  }}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={10}>
+              <Form.Item
+                label="SLA Waktu Respon (Jam)"
+                name="sla_hours"
+                rules={[{ required: true, message: 'SLA wajib diisi' }]}
+              >
+                <InputNumber min={1} max={720} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          {!isExternalWatch && (
+            <Form.Item
+              label="Pilih User Sistem Backoffice"
+              name="selected_user_id"
+              rules={[{ required: !isExternalWatch && !stepModalForm.getFieldValue('approver_email'), message: 'Pilih user sistem terlebih dahulu' }]}
+            >
+              <Select
+                showSearch
+                placeholder="Cari nama atau email user Backoffice..."
+                optionFilterProp="label"
+                onChange={handleSelectSystemUser}
+                options={systemUsers.map((u) => ({
+                  value: u.id,
+                  label: `${u.name || u.username} — ${u.email}${u.position ? ` (${u.position})` : ''}`,
+                }))}
+              />
+            </Form.Item>
+          )}
+
+          <Row gutter={16}>
             <Col span={12}>
               <Form.Item
                 label="Nama Approver"
                 name="approver_name"
                 rules={[{ required: true, message: 'Nama approver wajib diisi' }]}
-                >
-                <Input placeholder="Nama approver" prefix={<UserOutlined />} />
+              >
+                <Input
+                  placeholder="Nama approver"
+                  prefix={<UserOutlined />}
+                  readOnly={!isExternalWatch}
+                  style={!isExternalWatch ? { background: '#f8fafc' } : undefined}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -615,7 +701,7 @@ export default function ApprovalSettingsPage() {
                 label="Peran / Jabatan"
                 name="role_name"
                 rules={[{ required: true, message: 'Peran / jabatan wajib diisi' }]}
-                >
+              >
                 <Input placeholder="Peran / jabatan" />
               </Form.Item>
             </Col>
@@ -628,33 +714,14 @@ export default function ApprovalSettingsPage() {
               { required: true, message: 'Email approver wajib diisi' },
               { type: 'email', message: 'Format email tidak valid' },
             ]}
-            >
-            <Input placeholder="Email approver" prefix={<MailOutlined />} />
+          >
+            <Input
+              placeholder="Email approver"
+              prefix={<MailOutlined />}
+              readOnly={!isExternalWatch}
+              style={!isExternalWatch ? { background: '#f8fafc' } : undefined}
+            />
           </Form.Item>
-
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item
-                label="Tipe Pengguna Approver"
-                name="is_external"
-                valuePropName="checked"
-                >
-                <Switch
-                  checkedChildren="Bukan User Sistem (Eksternal)"
-                  unCheckedChildren="User Sistem Backoffice"
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item
-                label="SLA Waktu Respon (Jam)"
-                name="sla_hours"
-                rules={[{ required: true, message: 'SLA wajib diisi' }]}
-                >
-                <InputNumber min={1} max={720} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-          </Row>
         </Form>
       </Modal>
     </div>

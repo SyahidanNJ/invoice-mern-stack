@@ -19,6 +19,7 @@ import {
   Alert,
   Switch,
   Divider,
+  Checkbox,
 } from 'antd';
 import {
   MailOutlined,
@@ -36,6 +37,24 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { jobService } from '@/request/jobService';
+import delmarLogoWhite from '@/assets/logo-delmar-white.png';
+
+const formatSentWib = (val, withSeconds = false) => {
+  if (!val) return '-';
+  // hermesdb.js memakai timezone: 'Z' pada MySQL WIB, sehingga digit UTC sudah waktu WIB
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '-';
+  const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const monthsLong = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = pad(d.getUTCDate());
+  const mon = withSeconds ? monthsLong[d.getUTCMonth()] : monthsShort[d.getUTCMonth()];
+  const yr = d.getUTCFullYear();
+  const hh = pad(d.getUTCHours());
+  const mm = pad(d.getUTCMinutes());
+  const ss = pad(d.getUTCSeconds());
+  return withSeconds ? `${day} ${mon} ${yr}, ${hh}:${mm}:${ss} WIB` : `${day} ${mon} ${yr}, ${hh}:${mm} WIB`;
+};
 
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
@@ -59,9 +78,15 @@ export default function EmailBroadcastPage() {
   const [broadcastForm] = Form.useForm();
   const [previewSubject, setPreviewSubject] = useState('');
   const [previewMessage, setPreviewMessage] = useState('');
+  const [selectedTemplateType, setSelectedTemplateType] = useState(null);
+  const [hiredApplicants, setHiredApplicants] = useState([]);
+  const [hiredLoading, setHiredLoading] = useState(false);
+  const [showSentHired, setShowSentHired] = useState(false);
+  const [selectedHiredApplicant, setSelectedHiredApplicant] = useState(null);
 
   // Logs State
   const [logs, setLogs] = useState([]);
+  const [logSummary, setLogSummary] = useState(null);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logFilterStatus, setLogFilterStatus] = useState('');
   const [logFilterEvent, setLogFilterEvent] = useState('');
@@ -95,7 +120,9 @@ export default function EmailBroadcastPage() {
     try {
       const res = await jobService.getNotificationLogs({ limit: 100 });
       if (res.success && res.data) {
-        setLogs(res.data);
+        const sorted = [...res.data].sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+        setLogs(sorted);
+        setLogSummary(res.summary || null);
       }
     } catch (err) {
       console.error(err);
@@ -105,9 +132,24 @@ export default function EmailBroadcastPage() {
     }
   };
 
+  // Load Kandidat Berstatus Hired untuk Target Spesifik
+  const fetchHiredApplicants = async () => {
+    setHiredLoading(true);
+    try {
+      const res = await jobService.getAllApplicants({ status: 'hired', limit: 200 });
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res?.result) ? res.result : [];
+      setHiredApplicants(list);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setHiredLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchSettings();
     fetchLogs();
+    fetchHiredApplicants();
   }, []);
 
   // Simpan Daftar Penerima
@@ -159,14 +201,83 @@ export default function EmailBroadcastPage() {
     message.info('Penerima dihapus dari daftar lokal.');
   };
 
+  const formatJoinDateId = (rawDate) => {
+    if (!rawDate) return '';
+    const m = String(rawDate).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(rawDate);
+    const months = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    ];
+    const monthName = months[Math.max(0, Math.min(11, parseInt(m[2], 10) - 1))];
+    return `${parseInt(m[3], 10)} ${monthName} ${m[1]}`;
+  };
+
+  const fillCandidatePlaceholders = (text, cand) => {
+    if (!text || !cand) return text;
+    const rawEffectiveDate = cand.effective_join_date || cand.join_date || '';
+    const formattedJoinDate = formatJoinDateId(rawEffectiveDate) || '[Tanggal Masuk]';
+    return text
+      .replace(/\[Nama Kandidat\]/g, cand.full_name || '-')
+      .replace(/\[Judul Lowongan\]/g, cand.job_title || '-')
+      .replace(/\[Nama Departemen\]/g, cand.job_department || '-')
+      .replace(/\[Lokasi Penempatan\]/g, cand.job_location || '-')
+      .replace(/\[Tanggal Masuk\]/g, formattedJoinDate);
+  };
+
+  const buildTemplateContent = (type, cand) => {
+    if (type === 'hired') {
+      const subj = fillCandidatePlaceholders(
+        'Pengumuman Karyawan Baru: Kandidat Telah Lolos Seleksi',
+        cand
+      );
+      const body = fillCandidatePlaceholders(
+        `Dengan hormat,\n\nKami informasikan bahwa proses seleksi rekrutmen telah selesai dan kandidat berikut telah dinyatakan Lolos (Hired):\n\nNama: [Nama Kandidat]\nPosisi: [Judul Lowongan]\nDepartemen: [Nama Departemen]\nTanggal Efektif Masuk: [Tanggal Masuk]\n\nMohon tim terkait (Operasional / IT / HR) dapat mempersiapkan fasilitas dan onboarding karyawan yang bersangkutan.\n\nSalam,\nTim HRD Delta Marine Group`,
+        cand
+      );
+      return { subj, body };
+    }
+    if (type === 'candidate_hired') {
+      const subj = fillCandidatePlaceholders(
+        'Informasi Penerimaan & Onboarding - [Nama Kandidat] ([Judul Lowongan])',
+        cand
+      );
+      const body = fillCandidatePlaceholders(
+        `Yth. Saudara [Nama Kandidat],\n\nSelamat! Anda telah dinyatakan Lolos (Hired) untuk bergabung bersama Delta Marine Group pada posisi berikut:\n\nNama: [Nama Kandidat]\nPosisi: [Judul Lowongan]\nDepartemen: [Nama Departemen]\nLokasi Penempatan: [Lokasi Penempatan]\nTanggal Efektif Masuk: [Tanggal Masuk]\n\nMohon konfirmasi kehadiran dan kelengkapan berkas onboarding sesuai jadwal yang akan diinformasikan oleh Tim HRD.\n\nHormat kami,\nTim Rekrutmen Delta Marine Group`,
+        cand
+      );
+      return { subj, body };
+    }
+    return null;
+  };
+
+  const handleSelectHiredCandidate = (applicantId) => {
+    const cand = hiredApplicants.find((a) => a.id === applicantId) || null;
+    setSelectedHiredApplicant(cand);
+    if (!cand) return;
+
+    const currentSubj = broadcastForm.getFieldValue('subject') || '';
+    const currentMsg = broadcastForm.getFieldValue('message') || '';
+    if (!currentSubj && !currentMsg) return;
+
+    // Jika sedang memakai template kandidat lolos, generate ulang dari master template agar nama/tanggal tidak nyangkut ke kandidat sebelumnya
+    const tpl = buildTemplateContent(selectedTemplateType, cand);
+    const nextSubj = tpl ? tpl.subj : (currentSubj ? fillCandidatePlaceholders(currentSubj, cand) : '');
+    const nextMsg = tpl ? tpl.body : (currentMsg ? fillCandidatePlaceholders(currentMsg, cand) : '');
+
+    broadcastForm.setFieldsValue({ subject: nextSubj, message: nextMsg });
+    setPreviewSubject(nextSubj);
+    setPreviewMessage(nextMsg);
+  };
+
   // Terapkan Template Cepat ke Form Manual
   const handleApplyTemplate = (type) => {
-    if (type === 'hired') {
-      const subj = 'Pengumuman Karyawan Baru: Kandidat Telah Lolos Seleksi';
-      const body = `Dengan hormat,\n\nKami informasikan bahwa proses seleksi rekrutmen telah selesai dan kandidat berikut telah dinyatakan Lolos (Hired):\n\nNama: [Nama Kandidat]\nPosisi: [Judul Lowongan]\nDepartemen: [Nama Departemen]\nTanggal Efektif Masuk: [Tanggal Masuk]\n\nMohon tim terkait (Operasional / IT / HR) dapat mempersiapkan fasilitas dan onboarding karyawan yang bersangkutan.\n\nSalam,\nTim HRD Delta Marine Group`;
-      broadcastForm.setFieldsValue({ subject: subj, message: body });
-      setPreviewSubject(subj);
-      setPreviewMessage(body);
+    setSelectedTemplateType(type);
+    const tpl = buildTemplateContent(type, selectedHiredApplicant);
+    if (tpl) {
+      broadcastForm.setFieldsValue({ subject: tpl.subj, message: tpl.body });
+      setPreviewSubject(tpl.subj);
+      setPreviewMessage(tpl.body);
     } else if (type === 'interview') {
       const subj = 'Pemberitahuan Jadwal Wawancara Direksi Rekrutmen';
       const body = `Selamat pagi / siang Rekan-rekan User & Manajemen,\n\nBerikut kami lampirkan jadwal wawancara tahap akhir untuk posisi [Judul Lowongan]:\n\nNama Kandidat: [Nama Kandidat]\nJadwal: [Hari, Tanggal & Jam]\nLokasi / Media: On-site / Zoom Meeting\n\nTerlampir resume dan lembar evaluasi kandidat untuk dipelajari sebelum sesi wawancara berlangsung.\n\nTerima kasih.`;
@@ -187,8 +298,31 @@ export default function EmailBroadcastPage() {
     setSendingBroadcast(true);
     try {
       let targets = [];
+      let eventType = 'manual_broadcast';
+      let applicantIdPayload = null;
+      let jobIdPayload = null;
+
       if (values.target_type === 'all_registered') {
         targets = recipientsList;
+      } else if (values.target_type === 'hired_candidate') {
+        const cand = hiredApplicants.find((a) => a.id === values.selected_applicant_id);
+        if (!cand || !cand.email) {
+          message.warning('Kandidat terpilih tidak memiliki alamat email yang valid.');
+          setSendingBroadcast(false);
+          return;
+        }
+        targets = [
+          {
+            email: cand.email,
+            name: cand.full_name || '',
+            role: cand.job_title || 'Kandidat Hired',
+            applicant_id: cand.id,
+            job_id: cand.job_id || null,
+          },
+        ];
+        eventType = 'manual_broadcast_hired';
+        applicantIdPayload = cand.id;
+        jobIdPayload = cand.job_id || null;
       } else if (values.target_type === 'custom') {
         const customEmails = (values.custom_emails || '')
           .split(/[\n,;]+/)
@@ -207,16 +341,22 @@ export default function EmailBroadcastPage() {
         recipients: targets,
         subject: values.subject,
         message: values.message,
-        event_type: 'manual_broadcast',
+        event_type: eventType,
+        template_style: selectedTemplateType === 'candidate_hired' ? 'candidate_hired' : 'internal',
+        applicant_id: applicantIdPayload,
+        job_id: jobIdPayload,
       };
 
       const res = await jobService.sendBroadcast(payload);
       if (res.success) {
         message.success(res.message || 'Broadcast email berhasil disiarkan!');
         broadcastForm.resetFields();
+        setSelectedHiredApplicant(null);
+        setSelectedTemplateType(null);
         setPreviewSubject('');
         setPreviewMessage('');
         fetchLogs();
+        fetchHiredApplicants();
       } else {
         message.error(res.message || 'Gagal mengirim broadcast email.');
       }
@@ -241,10 +381,11 @@ export default function EmailBroadcastPage() {
     return matchStatus && matchEvent && matchSearch;
   });
 
-  // Statistik Log
-  const totalSent = logs.filter((l) => l.status === 'sent').length;
-  const totalSimulated = logs.filter((l) => l.status === 'simulated').length;
-  const totalFailed = logs.filter((l) => l.status === 'failed').length;
+  // Statistik Log (prioritaskan summary keseluruhan database, fallback ke slice 100 terbaru)
+  const totalSent = logSummary ? logSummary.sent : logs.filter((l) => l.status === 'sent').length;
+  const totalSimulated = logSummary ? logSummary.simulated : logs.filter((l) => l.status === 'simulated').length;
+  const totalFailed = logSummary ? logSummary.failed : logs.filter((l) => l.status === 'failed').length;
+  const totalLogsCount = logSummary ? logSummary.total : logs.length;
 
   return (
     <div style={{ padding: '0 8px 32px' }}>
@@ -461,6 +602,9 @@ export default function EmailBroadcastPage() {
                     <Button size="small" icon={<ThunderboltOutlined />} onClick={() => handleApplyTemplate('hired')}>
                       Pengumuman Kandidat Lolos (Hired)
                     </Button>
+                    <Button size="small" icon={<ThunderboltOutlined />} onClick={() => handleApplyTemplate('candidate_hired')}>
+                      Pengumuman Lolos ke Kandidat
+                    </Button>
                     <Button size="small" icon={<ThunderboltOutlined />} onClick={() => handleApplyTemplate('interview')}>
                       Undangan Wawancara Direksi
                     </Button>
@@ -480,10 +624,20 @@ export default function EmailBroadcastPage() {
                 >
                   <Form.Item label="Target Penerima" name="target_type" rules={[{ required: true }]}>
                     <Select
+                      onChange={(val) => {
+                        if (val !== 'hired_candidate') {
+                          setSelectedHiredApplicant(null);
+                          broadcastForm.setFieldsValue({ selected_applicant_id: undefined });
+                        }
+                      }}
                       options={[
                         {
                           value: 'all_registered',
                           label: `Kirim ke Seluruh Penerima Terdaftar (${recipientsList.length} Alamat Email)`,
+                        },
+                        {
+                          value: 'hired_candidate',
+                          label: `Pilih Kandidat Lolos (Hired) (${hiredApplicants.filter((a) => !Number(a.has_manual_broadcast)).length} Belum Dikirim)`,
                         },
                         { value: 'custom', label: 'Input Email Tujuan Kustom Secara Manual' },
                       ]}
@@ -494,17 +648,61 @@ export default function EmailBroadcastPage() {
                     noStyle
                     shouldUpdate={(prev, curr) => prev.target_type !== curr.target_type}
                   >
-                    {({ getFieldValue }) =>
-                      getFieldValue('target_type') === 'custom' ? (
-                        <Form.Item
-                          label="Daftar Email Kustom"
-                          name="custom_emails"
-                          rules={[{ required: true, message: 'Masukkan minimal 1 alamat email' }]}
+                    {({ getFieldValue }) => {
+                      const targetType = getFieldValue('target_type');
+                      if (targetType === 'hired_candidate') {
+                        const visibleHired = showSentHired
+                          ? hiredApplicants
+                          : hiredApplicants.filter((a) => !Number(a.has_manual_broadcast));
+                        return (
+                          <div style={{ marginBottom: 16 }}>
+                            <Form.Item
+                              label="Pilih Kandidat (Nama & Posisi)"
+                              name="selected_applicant_id"
+                              rules={[{ required: true, message: 'Pilih kandidat lolos (hired) terlebih dahulu' }]}
+                              style={{ marginBottom: 8 }}
+                            >
+                              <Select
+                                showSearch
+                                allowClear
+                                loading={hiredLoading}
+                                placeholder={
+                                  visibleHired.length > 0
+                                    ? 'Cari nama kandidat atau posisi yang dilamar...'
+                                    : 'Semua kandidat hired sudah pernah dikirim broadcast'
+                                }
+                                optionFilterProp="label"
+                                onChange={handleSelectHiredCandidate}
+                                options={visibleHired.map((a) => ({
+                                  value: a.id,
+                                  label: `${a.full_name} — ${a.job_title || '-'} (${a.email})${Number(a.has_manual_broadcast) ? ' [Sudah dikirim]' : ''}`,
+                                }))}
+                              />
+                            </Form.Item>
+                            <Checkbox
+                              checked={showSentHired}
+                              onChange={(e) => setShowSentHired(e.target.checked)}
+                            >
+                              <Text type="secondary" style={{ fontSize: 12 }}>
+                                Tampilkan kandidat yang sudah pernah dikirim broadcast
+                              </Text>
+                            </Checkbox>
+                          </div>
+                        );
+                      }
+                      if (targetType === 'custom') {
+                        return (
+                          <Form.Item
+                            label="Daftar Email Kustom"
+                            name="custom_emails"
+                            rules={[{ required: true, message: 'Masukkan minimal 1 alamat email' }]}
                           >
-                          <TextArea rows={3} placeholder="email1@delmargroup.id, email2@delmargroup.id" />
-                        </Form.Item>
-                      ) : null
-                    }
+                            <TextArea rows={3} placeholder="email1@delmargroup.id, email2@delmargroup.id" />
+                          </Form.Item>
+                        );
+                      }
+                      return null;
+                    }}
                   </Form.Item>
 
                   <Form.Item
@@ -531,8 +729,12 @@ export default function EmailBroadcastPage() {
                   </Form.Item>
 
                   <Popconfirm
-                    title="Konfirmasi Pengiriman Broadcast"
-                    description="Apakah Anda yakin ingin menyiarkan email ini sekarang ke seluruh target penerima?"
+                    title="Konfirmasi Pengiriman Email"
+                    description={
+                      selectedHiredApplicant && broadcastForm.getFieldValue('target_type') === 'hired_candidate'
+                        ? `Apakah Anda yakin ingin mengirim email ini ke ${selectedHiredApplicant.full_name}?`
+                        : 'Apakah Anda yakin ingin menyiarkan email ini sekarang ke seluruh target penerima?'
+                    }
                     onConfirm={() => broadcastForm.submit()}
                     okText="Ya, Kirim Sekarang"
                     cancelText="Batal"
@@ -563,6 +765,72 @@ export default function EmailBroadcastPage() {
                 bordered={false}
                 style={{ borderRadius: 10, boxShadow: '0 2px 10px rgba(0,0,0,0.03)' }}
               >
+                {selectedTemplateType === 'candidate_hired' ? (
+                  <div
+                    style={{
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 12,
+                      overflow: 'hidden',
+                      background: '#ffffff',
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: 'linear-gradient(135deg, #071e3d 0%, #0b2545 60%, #134074 100%)',
+                        padding: '22px 18px',
+                        textAlign: 'center',
+                        color: '#ffffff',
+                      }}
+                    >
+                      <img
+                        src={delmarLogoWhite}
+                        alt="Delta Marine Group"
+                        style={{ display: 'block', margin: '0 auto 8px', width: 150, maxWidth: '70%', height: 'auto' }}
+                      />
+                      <div style={{ fontSize: 12, opacity: 0.9 }}>HRGA Department</div>
+                    </div>
+                    <div style={{ padding: 18 }}>
+                      <div
+                        style={{
+                          display: 'inline-block',
+                          background: '#e0f2fe',
+                          color: '#0369a1',
+                          fontWeight: 700,
+                          fontSize: 10.5,
+                          padding: '3px 10px',
+                          borderRadius: 5,
+                          textTransform: 'uppercase',
+                          marginBottom: 12,
+                        }}
+                      >
+                        Informasi Penerimaan &amp; Onboarding
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 13,
+                          color: '#334155',
+                          lineHeight: 1.65,
+                          whiteSpace: 'pre-line',
+                          minHeight: 120,
+                        }}
+                      >
+                        {previewMessage || '(Pilih template "Pengumuman Lolos ke Kandidat" atau ketik isi pesan)'}
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        background: '#0f172a',
+                        color: '#94a3b8',
+                        padding: '14px 16px',
+                        textAlign: 'center',
+                        fontSize: 11,
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      Email ini dikirim secara otomatis oleh Sistem Rekrutmen Delta Marine Group.
+                    </div>
+                  </div>
+                ) : (
                 <div
                   style={{
                     border: '1.5px solid #cbd5e1',
@@ -601,6 +869,7 @@ export default function EmailBroadcastPage() {
                     Pemberitahuan resmi internal Delta Marine Group.
                   </Text>
                 </div>
+                )}
               </Card>
             </Col>
           </Row>
@@ -651,7 +920,7 @@ export default function EmailBroadcastPage() {
               <Card size="small" bordered={false} style={{ background: '#f8fafc', borderRadius: 8 }}>
                 <Statistic
                   title="Total Catatan Log"
-                  value={logs.length}
+                  value={totalLogsCount}
                   valueStyle={{ color: '#475569' }}
                   prefix={<HistoryOutlined />}
                 />
@@ -721,8 +990,8 @@ export default function EmailBroadcastPage() {
                   title: 'Waktu Pengiriman',
                   dataIndex: 'sent_at',
                   key: 'sent_at',
-                  width: 170,
-                  render: (val) => (val ? dayjs(val).format('DD MMM YYYY, HH:mm') : '-'),
+                  width: 185,
+                  render: (val) => formatSentWib(val, false),
                 },
                 {
                   title: 'Penerima',
@@ -805,7 +1074,7 @@ export default function EmailBroadcastPage() {
             <Descriptions bordered size="small" column={1}>
               <Descriptions.Item label="Penerima">{selectedLog.recipient_name} ({selectedLog.recipient_email})</Descriptions.Item>
               <Descriptions.Item label="Subjek">{selectedLog.subject}</Descriptions.Item>
-              <Descriptions.Item label="Waktu">{dayjs(selectedLog.sent_at).format('DD MMMM YYYY, HH:mm:ss')} WIB</Descriptions.Item>
+              <Descriptions.Item label="Waktu">{formatSentWib(selectedLog.sent_at, true)}</Descriptions.Item>
               <Descriptions.Item label="Status">
                 <Tag color={selectedLog.status === 'sent' ? 'success' : selectedLog.status === 'simulated' ? 'processing' : 'error'}>
                   {selectedLog.status?.toUpperCase()}

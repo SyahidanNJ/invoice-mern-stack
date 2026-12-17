@@ -30,6 +30,23 @@ export const getAssetUrl = (relativePath) => {
   return `${base}${cleanPath}`;
 };
 
+export const getDefaultPortalBaseUrl = () => {
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    const host = window.location.hostname;
+    if (host.includes('staging')) return 'https://staging-wp.delmargroup.co.id/career/';
+    if (host.includes('delmargroup.co.id') || host.includes('delmargroup.id')) {
+      return 'https://delmargroup.id/career/';
+    }
+    return `http://${host}/career/`;
+  }
+  return 'https://delmargroup.id/career/';
+};
+
+export const buildCandidatePortalUrl = (portalBaseUrl, token = '') => {
+  const base = (portalBaseUrl || getDefaultPortalBaseUrl()).replace(/\/+$/, '');
+  return `${base}/?action=candidate-portal&token=${encodeURIComponent(token || '')}`;
+};
+
 export const jobService = {
   getJobs: async (params = {}) => {
     const client = createClient();
@@ -76,6 +93,32 @@ export const jobService = {
   updateApplicantStatus: async (applicantId, payload) => {
     const client = createClient();
     const response = await client.patch(`v1/applicants/${applicantId}/status`, payload);
+    return response.data;
+  },
+
+  restoreApplicant: async (applicantId, payload) => {
+    const client = createClient();
+    const response = await client.post(`v1/applicants/${applicantId}/restore`, payload);
+    return response.data;
+  },
+
+  updateRejectedNote: async (applicantId, rejected_note) => {
+    const client = createClient();
+    const response = await client.patch(`v1/applicants/${applicantId}/rejected-note`, { rejected_note });
+    return response.data;
+  },
+
+  deleteRejectedApplicant: async (applicantId, permanent = false) => {
+    const client = createClient();
+    const response = await client.delete(`v1/applicants/${applicantId}`, {
+      params: permanent ? { permanent: 1 } : undefined,
+    });
+    return response.data;
+  },
+
+  restoreSoftDeletedApplicant: async (applicantId) => {
+    const client = createClient();
+    const response = await client.post(`v1/applicants/${applicantId}/restore-deleted`);
     return response.data;
   },
 
@@ -190,6 +233,12 @@ export const jobService = {
     return response.data;
   },
 
+  testPushNotif: async (payload) => {
+    const client = createClient();
+    const response = await client.post('v1/recruitment/test-push-notif', payload);
+    return response.data;
+  },
+
   sendBroadcast: async (payload) => {
     const client = createClient();
     const response = await client.post('v1/recruitment/send-broadcast', payload);
@@ -213,6 +262,12 @@ export const jobService = {
   updateApprovalWorkflowSteps: async (payload) => {
     const client = createClient();
     const response = await client.put('v1/recruitment/approval-workflow-steps', payload);
+    return response.data;
+  },
+
+  getSystemUsers: async () => {
+    const client = createClient();
+    const response = await client.get('v1/recruitment/system-users');
     return response.data;
   },
 };

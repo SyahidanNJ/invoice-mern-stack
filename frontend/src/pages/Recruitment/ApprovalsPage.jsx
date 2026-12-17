@@ -69,6 +69,8 @@ export default function RecruitmentApprovalsPage() {
 
   // Tab 1: Job Approvals
   const [pendingJobs, setPendingJobs] = useState([]);
+  const [jobApprovalMultistep, setJobApprovalMultistep] = useState(true);
+  const [jobApproverEmails, setJobApproverEmails] = useState([]);
 
   // Tab 2: Candidate Hire Approvals
   const [pendingHires, setPendingHires] = useState([]);
@@ -105,6 +107,8 @@ export default function RecruitmentApprovalsPage() {
 
       if (pendingJobsRes?.success) {
         setPendingJobs(pendingJobsRes.result || pendingJobsRes.data || []);
+        setJobApprovalMultistep(pendingJobsRes.job_approval_multistep !== false);
+        setJobApproverEmails(Array.isArray(pendingJobsRes.job_approver_emails) ? pendingJobsRes.job_approver_emails : []);
       }
       if (pendingHiresRes?.success) {
         setPendingHires(pendingHiresRes.result || pendingHiresRes.data || []);
@@ -121,9 +125,13 @@ export default function RecruitmentApprovalsPage() {
     fetchData();
   }, []);
 
-  // Check Role-Based Authorization for Job Approval Step
+  // Check Role-Based & Configured Approver Authorization for Job Approval Step
   const canApproveJobStep = (record) => {
     if (effectiveRole === 'SUPER_ADMIN') return { allowed: true };
+    const currentEmail = (currentAdmin?.email || '').trim().toLowerCase();
+    if (!jobApprovalMultistep && currentEmail && jobApproverEmails.includes(currentEmail)) {
+      return { allowed: true };
+    }
     const step = Number(record.current_approval_step || 1);
     if (step === 1) {
       const ok = ['HR_OFFICER', 'HR_NUSEA'].includes(effectiveRole);

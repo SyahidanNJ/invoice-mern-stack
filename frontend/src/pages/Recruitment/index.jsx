@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Card,
   Table,
@@ -50,7 +50,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import useResponsive from '@/hooks/useResponsive';
-import { jobService, getAssetUrl } from '@/request/jobService';
+import { jobService, getAssetUrl, getDefaultPortalBaseUrl } from '@/request/jobService';
 import OfficialApplicationModal from './OfficialApplicationModal';
 import HiringRequestModal from './HiringRequestModal';
 import OfferingContractModal from './OfferingContractModal';
@@ -76,7 +76,6 @@ const APPLICANT_STATUS_OPTIONS = [
   { value: 'assessment', label: 'Tahap Tes & Psikotes', color: 'cyan' },
   { value: 'interview_hr', label: 'Wawancara HRD', color: 'purple' },
   { value: 'interview_user', label: 'Wawancara User / Dept Head', color: 'geekblue' },
-  { value: 'offering', label: 'Offering & MCU', color: 'gold' },
   { value: 'pending_hire_approval', label: 'Menunggu Approval Hiring', color: 'volcano' },
   { value: 'hired', label: 'Diterima (Hired)', color: 'success' },
   { value: 'rejected', label: 'Ditolak (Rejected)', color: 'red' },
@@ -87,11 +86,14 @@ export default function RecruitmentJobsPage() {
   const [loading, setLoading] = useState(false);
   const [jobs, setJobs] = useState([]);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
+  const [summary, setSummary] = useState(null);
+  const [portalBaseUrl, setPortalBaseUrl] = useState(() => getDefaultPortalBaseUrl());
 
   // Filters
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [jobTypeFilter, setJobTypeFilter] = useState('all');
+  const searchTimerRef = useRef(null);
 
   // Create / Edit Job Modal
   const [modalVisible, setModalVisible] = useState(false);
@@ -138,6 +140,7 @@ export default function RecruitmentJobsPage() {
       if (res?.success) {
         const jobList = res.result || res.data || [];
         setJobs(jobList);
+        setSummary(res.summary || null);
         setPagination({
           current: res.pagination?.page || page,
           pageSize: res.pagination?.limit || pageSize,
@@ -145,6 +148,7 @@ export default function RecruitmentJobsPage() {
         });
       } else {
         setJobs([]);
+        setSummary(null);
       }
     } catch (err) {
       console.error('Error fetching jobs:', err);
@@ -157,7 +161,30 @@ export default function RecruitmentJobsPage() {
 
   useEffect(() => {
     fetchJobs(1, pagination.pageSize, search, statusFilter, jobTypeFilter);
+    jobService
+      .getNotificationSettings()
+      .then((res) => {
+        if (res?.success && res?.data?.portal_base_url) {
+          setPortalBaseUrl(res.data.portal_base_url);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
   }, []);
+
+  const handleSearchChange = (value) => {
+    setSearch(value);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    if (!value) {
+      fetchJobs(1, pagination.pageSize, '', statusFilter, jobTypeFilter);
+      return;
+    }
+    searchTimerRef.current = setTimeout(() => {
+      fetchJobs(1, pagination.pageSize, value, statusFilter, jobTypeFilter);
+    }, 350);
+  };
 
   const handleOpenCreate = () => {
     setEditingJob(null);
@@ -310,26 +337,31 @@ export default function RecruitmentJobsPage() {
     }
   };
 
-  // Summary metrics
-  const totalJobs = pagination.total || jobs.length;
-  const activePublishedCount = jobs.filter(
-    (j) => j.status === 'published' && !isJobExpired(j.end_date)
-  ).length;
-  const expiredCount = jobs.filter((j) => isJobExpired(j.end_date)).length;
-  const totalApplicantsCount = jobs.reduce((acc, j) => acc + Number(j.applicant_count || 0), 0);
+  // Summary metrics (ambil agregat global dari backend agar tidak berubah per halaman)
+  const totalJobs = summary ? summary.total_jobs : (pagination.total || jobs.length);
+  const activePublishedCount = summary
+    ? summary.active_published
+    : jobs.filter((j) => j.status === 'published' && !isJobExpired(j.end_date)).length;
+  const expiredCount = summary
+    ? summary.expired
+    : jobs.filter((j) => isJobExpired(j.end_date)).length;
+  const totalApplicantsCount = summary
+    ? summary.total_applicants
+    : jobs.reduce((acc, j) => acc + Number(j.applicant_count || 0), 0);
 
   const columns = [
     {
       title: 'Judul Pekerjaan',
       dataIndex: 'title',
       key: 'title',
+      width: '23%',
       render: (text, record) => (
         <div>
-          <Text strong style={{ fontSize: 15, display: 'block' }}>
+          <Text strong style={{ fontSize: 14, display: 'block', lineHeight: 1.4 }}>
             {text}
           </Text>
           <Space size={6} wrap style={{ marginTop: 4 }}>
-            <Tag color="blue">{record.job_type || 'Full-time'}</Tag>
+            <Tag color="blue" style={{ margin: 0 }}>{record.job_type || 'Full-time'}</Tag>
             {record.location && (
               <Text type="secondary" style={{ fontSize: 12 }}>
                 <EnvironmentOutlined style={{ marginRight: 4 }} />
@@ -344,39 +376,44 @@ export default function RecruitmentJobsPage() {
       title: 'Divisi',
       dataIndex: 'department',
       key: 'department',
+      width: '14%',
       render: (dept) => dept || <Text type="secondary">-</Text>,
     },
     {
       title: 'Tanggal Mulai',
       dataIndex: 'start_date',
       key: 'start_date',
+      width: '12%',
+      align: 'center',
       render: (date) => (
-        <Space size={4}>
+        <span style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 13 }}>
           <CalendarOutlined style={{ color: '#8c8c8c' }} />
           <span>{date ? dayjs(date).format('DD MMM YYYY') : '-'}</span>
-        </Space>
+        </span>
       ),
     },
     {
       title: 'Tanggal Berakhir',
       dataIndex: 'end_date',
       key: 'end_date',
-      render: (date, record) => {
+      width: '12%',
+      align: 'center',
+      render: (date) => {
         const expired = isJobExpired(date);
         return (
-          <Space direction="vertical" size={2}>
-            <Space size={4}>
+          <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <span style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 13 }}>
               <CalendarOutlined style={{ color: expired ? '#ff4d4f' : '#8c8c8c' }} />
-              <Text type={expired ? 'danger' : undefined} strong={expired}>
+              <Text type={expired ? 'danger' : undefined} strong={expired} style={{ fontSize: 13 }}>
                 {date ? dayjs(date).format('DD MMM YYYY') : '-'}
               </Text>
-            </Space>
+            </span>
             {expired && (
               <Tag color="error" icon={<StopOutlined />} style={{ margin: 0 }}>
                 Expired
               </Tag>
             )}
-          </Space>
+          </div>
         );
       },
     },
@@ -384,6 +421,7 @@ export default function RecruitmentJobsPage() {
       title: 'Status & Approval',
       dataIndex: 'status',
       key: 'status',
+      width: '19%',
       render: (status, record) => {
         const expired = isJobExpired(record.end_date);
         const statusObj = STATUS_OPTIONS.find((s) => s.value === status) || {
@@ -402,6 +440,7 @@ export default function RecruitmentJobsPage() {
                   <ClockCircleOutlined />
                 )
               }
+              style={{ margin: 0 }}
             >
               {statusObj.label.toUpperCase()}
             </Tag>
@@ -434,6 +473,7 @@ export default function RecruitmentJobsPage() {
     {
       title: 'Pelamar',
       key: 'applicants',
+      width: '10%',
       align: 'center',
       render: (_, record) => (
         <Button
@@ -441,6 +481,7 @@ export default function RecruitmentJobsPage() {
           size="small"
           icon={<TeamOutlined />}
           onClick={() => handleOpenApplicants(record)}
+          style={{ whiteSpace: 'nowrap' }}
         >
           {record.applicant_count || 0} Pelamar
         </Button>
@@ -449,7 +490,8 @@ export default function RecruitmentJobsPage() {
     {
       title: 'Aksi',
       key: 'action',
-      align: 'right',
+      width: '10%',
+      align: 'center',
       render: (_, record) => {
         const canSubmitApproval =
           record.status === 'draft' ||
@@ -457,7 +499,7 @@ export default function RecruitmentJobsPage() {
           record.approval_status === 'draft' ||
           record.approval_status === 'rejected';
         return (
-          <Space size="small" wrap>
+          <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
             {canSubmitApproval && (
               <Popconfirm
                 title="Ajukan Persetujuan Lowongan?"
@@ -470,7 +512,7 @@ export default function RecruitmentJobsPage() {
                   type="primary"
                   size="small"
                   icon={<SendOutlined />}
-                  style={{ background: '#d97706', borderColor: '#d97706' }}
+                  style={{ background: '#d97706', borderColor: '#d97706', whiteSpace: 'nowrap' }}
                 >
                   Ajukan Approval
                 </Button>
@@ -483,6 +525,7 @@ export default function RecruitmentJobsPage() {
                 size="small"
                 icon={<EditOutlined />}
                 onClick={() => handleOpenEdit(record)}
+                style={{ width: 82 }}
               >
                 Edit
               </Button>
@@ -495,73 +538,74 @@ export default function RecruitmentJobsPage() {
               cancelText="Batal"
               okButtonProps={{ danger: true }}
             >
-              <Button danger size="small" icon={<DeleteOutlined />}>
+              <Button danger size="small" icon={<DeleteOutlined />} style={{ width: 82 }}>
                 Hapus
               </Button>
             </Popconfirm>
-          </Space>
+          </div>
         );
       },
     },
   ];
 
   return (
-    <div style={{ padding: isMobile ? 12 : 24 }}>
+    <div style={{ padding: '4px 0' }}>
       {/* Header */}
-      <Row justify="space-between" align="middle" gutter={[16, 16]} style={{ marginBottom: 20 }}>
-        <Col>
-          <Space align="center" size={12}>
-            <SolutionOutlined style={{ fontSize: 28, color: '#1677ff' }} />
-            <Title level={4} style={{ margin: 0 }}>
+      <div style={{ marginBottom: 20 }}>
+        <Row justify="space-between" align="middle" gutter={[16, 16]}>
+          <Col>
+            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <SolutionOutlined style={{ color: '#1890ff' }} />
               Manajemen Lowongan Kerja
             </Title>
-          </Space>
-        </Col>
-        <Col>
-          <Space wrap>
-            <Button
-              icon={<GlobalOutlined />}
-              href={
-                window.location.hostname.includes('staging')
-                  ? 'https://staging-wp.delmargroup.co.id/career/?refresh_jobs=1'
-                  : (window.location.hostname.includes('delmargroup.co.id') ? 'https://delmargroup.co.id/career/?refresh_jobs=1' : 'http://localhost/delmargroup/career/?refresh_jobs=1')
-              }
-              target="_blank"
-            >
-              Lihat Halaman Career WP
-            </Button>
-            <Button
-              icon={<ReloadOutlined />}
-              onClick={() => fetchJobs(pagination.current, pagination.pageSize)}
-            >
-              Refresh
-            </Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
-              Buat Lowongan Baru
-            </Button>
-          </Space>
-        </Col>
-      </Row>
+          </Col>
+          <Col>
+            <Space wrap>
+              <Button
+                icon={<GlobalOutlined />}
+                href={`${portalBaseUrl.replace(/\/+$/, '')}/?refresh_jobs=1`}
+                target="_blank"
+              >
+                Lihat Halaman Career WP
+              </Button>
+              <Button
+                icon={<ReloadOutlined />}
+                onClick={() => fetchJobs(pagination.current, pagination.pageSize)}
+              >
+                Refresh
+              </Button>
+              <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
+                Buat Lowongan Baru
+              </Button>
+            </Space>
+          </Col>
+        </Row>
+      </div>
 
       {/* Summary Statistics */}
       <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
         <Col xs={12} sm={6}>
-          <Card size="small">
-            <Statistic title="Total Lowongan" value={totalJobs} prefix={<SolutionOutlined />} />
+          <Card size="small" bordered={false} style={{ background: '#f0f5ff', borderRadius: 8 }}>
+            <Statistic
+              title="Total Lowongan"
+              value={totalJobs}
+              valueStyle={{ color: '#1d39c4' }}
+              prefix={<SolutionOutlined />}
+            />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card size="small">
+          <Card size="small" bordered={false} style={{ background: '#f6ffed', borderRadius: 8 }}>
             <Statistic
               title="Tayang Aktif (Published)"
               value={activePublishedCount}
-              valueStyle={{ color: '#3f8600' }}
+              valueStyle={{ color: '#389e0d' }}
               prefix={<CheckCircleOutlined />}
             />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card size="small">
+          <Card size="small" bordered={false} style={{ background: '#fff1f0', borderRadius: 8 }}>
             <Statistic
               title="Melewati Batas (Expired)"
               value={expiredCount}
@@ -571,11 +615,11 @@ export default function RecruitmentJobsPage() {
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card size="small">
+          <Card size="small" bordered={false} style={{ background: '#e6fffb', borderRadius: 8 }}>
             <Statistic
               title="Total Lamaran Masuk"
               value={totalApplicantsCount}
-              valueStyle={{ color: '#1677ff' }}
+              valueStyle={{ color: '#08979c' }}
               prefix={<TeamOutlined />}
             />
           </Card>
@@ -583,23 +627,27 @@ export default function RecruitmentJobsPage() {
       </Row>
 
       {/* Filter & Table Card */}
-      <Card>
-        <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-          <Col xs={24} sm={10} md={8}>
+      <Card bordered={false} style={{ borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
+        <Row gutter={[12, 12]} style={{ marginBottom: 16 }} align="middle">
+          <Col xs={24} sm={12} md={12}>
             <Input
               placeholder="Cari posisi, divisi, lokasi..."
               prefix={<SearchOutlined />}
               value={search}
               allowClear
-              onChange={(e) => setSearch(e.target.value)}
-              onPressEnter={() => fetchJobs(1, pagination.pageSize, search, statusFilter, jobTypeFilter)}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onPressEnter={() => {
+                if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+                fetchJobs(1, pagination.pageSize, search, statusFilter, jobTypeFilter);
+              }}
             />
           </Col>
-          <Col xs={12} sm={6} md={4}>
+          <Col xs={12} sm={6} md={6}>
             <Select
               style={{ width: '100%' }}
               value={statusFilter}
               onChange={(val) => {
+                if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
                 setStatusFilter(val);
                 fetchJobs(1, pagination.pageSize, search, val, jobTypeFilter);
               }}
@@ -613,11 +661,12 @@ export default function RecruitmentJobsPage() {
               <Option value="expired">Expired</Option>
             </Select>
           </Col>
-          <Col xs={12} sm={6} md={4}>
+          <Col xs={12} sm={6} md={6}>
             <Select
               style={{ width: '100%' }}
               value={jobTypeFilter}
               onChange={(val) => {
+                if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
                 setJobTypeFilter(val);
                 fetchJobs(1, pagination.pageSize, search, statusFilter, val);
               }}
@@ -629,15 +678,6 @@ export default function RecruitmentJobsPage() {
                 </Option>
               ))}
             </Select>
-          </Col>
-          <Col xs={24} sm={2} md={4}>
-            <Button
-              type="primary"
-              icon={<SearchOutlined />}
-              onClick={() => fetchJobs(1, pagination.pageSize, search, statusFilter, jobTypeFilter)}
-            >
-              Filter
-            </Button>
           </Col>
         </Row>
 
@@ -921,7 +961,7 @@ export default function RecruitmentJobsPage() {
                             Portofolio
                           </Button>
                         )}
-                        {!app.hired_user_id && app.hire_approval_status !== 'pending' && (
+                        {app.status === 'interview_user' && !app.hired_user_id && app.hire_approval_status !== 'pending' && (
                           <Button
                             type="primary"
                             size="small"
@@ -935,7 +975,7 @@ export default function RecruitmentJobsPage() {
                             Ajukan Hiring
                           </Button>
                         )}
-                        {!app.hired_user_id && (
+                        {app.status === 'hired' && !app.hired_user_id && (
                           <Popconfirm
                             title="Konversi Menjadi Karyawan?"
                             description="Data pelamar ini akan otomatis ditambahkan ke master users, profil pribadi, dan kepegawaian (PKWT)."
