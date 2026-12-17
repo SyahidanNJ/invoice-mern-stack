@@ -1,10 +1,11 @@
-import { Card, Table, Tag, Avatar, Space, Tooltip, Button, Tabs } from 'antd';
+import { Card, Table, Tag, Avatar, Space, Tooltip, Button, Tabs, Image } from 'antd';
 import {
     EnvironmentOutlined,
     ClockCircleOutlined,
     UserOutlined,
     DeploymentUnitOutlined,
-    DownloadOutlined
+    DownloadOutlined,
+    FileExcelOutlined
 } from '@ant-design/icons';
 
 import dayjs from 'dayjs';
@@ -12,8 +13,21 @@ import 'dayjs/locale/id';
 
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import * as XLSX from 'xlsx';
+import { BASE_URL } from '@/config/serverApiConfig';
 
 dayjs.locale('id');
+
+const normalizePhotoUrl = (rawUrl) => {
+    if (!rawUrl) return null;
+    const trimmed = String(rawUrl).trim();
+    if (!trimmed) return null;
+    const match = trimmed.match(/(\/uploads?\/.+)$/i);
+    if (match) {
+        return `${BASE_URL.replace(/\/$/, '')}${match[1]}`;
+    }
+    return trimmed;
+};
 
 export default function RecentVisitsTable({
     visits = [],
@@ -246,6 +260,63 @@ export default function RecentVisitsTable({
     };
 
     // =========================
+    // EXPORT EXCEL (SEMUA & PER SALES)
+    // =========================
+
+    const buildExcelRows = (data) => data.map((item, index) => ({
+        'No': index + 1,
+        'Sales': item.salesName || '-',
+        'Nama Pemilik': item.customerName || '-',
+        'Nama Tambak': item.location || '-',
+        'Tanggal Kunjungan': item.time ? dayjs(item.time).format('DD MMM YYYY HH:mm') : '-',
+        'Jumlah Kolam': item.jumlah_kolam ?? '-',
+        'Luasan (ha)': item.luasan_kolam ?? '-',
+        'Benur Asal': item.benur_asal || '-',
+        'DOC': item.notes ? `DOC ${item.notes}` : '-',
+        'Tanggal Tebar': item.tanggal_tebar ? dayjs(item.tanggal_tebar).format('DD MMM YYYY') : '-',
+        'Koordinat': (item.latitude && item.longitude) ? `${item.latitude}, ${item.longitude}` : '-',
+        'Link Foto': normalizePhotoUrl(item.url_foto) || '-',
+    }));
+
+    const appendFormattedSheet = (wb, rawName, rows) => {
+        const ws = XLSX.utils.json_to_sheet(rows);
+        ws['!cols'] = [
+            { wch: 5 },
+            { wch: 22 },
+            { wch: 24 },
+            { wch: 28 },
+            { wch: 20 },
+            { wch: 13 },
+            { wch: 12 },
+            { wch: 22 },
+            { wch: 10 },
+            { wch: 15 },
+            { wch: 24 },
+            { wch: 55 },
+        ];
+        const base = rawName.replace(/[\\/?*[\]:]/g, '').trim().slice(0, 28) || 'Sheet';
+        let sheetName = base;
+        let suffix = 2;
+        while (wb.SheetNames.includes(sheetName)) {
+            sheetName = `${base.slice(0, 27)}_${suffix++}`;
+        }
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    };
+
+    const exportExcel = () => {
+        if (!sortedVisits.length) return;
+        const wb = XLSX.utils.book_new();
+        appendFormattedSheet(wb, 'Semua Kunjungan', buildExcelRows(sortedVisits));
+        salesNames.forEach((salesName) => {
+            appendFormattedSheet(wb, salesName, buildExcelRows(groupedBySales[salesName]));
+        });
+        XLSX.writeFile(
+            wb,
+            `Rekap Kunjungan Sales - ${dayjs().format('YYYY-MM-DD-HHmmss')}.xlsx`
+        );
+    };
+
+    // =========================
     // TABLE COLUMNS
     // =========================
 
@@ -344,6 +415,29 @@ export default function RecentVisitsTable({
             ellipsis: true,
             align: 'center',
         },
+
+        {
+            title: 'Foto',
+            dataIndex: 'url_foto',
+            width: 84,
+            align: 'center',
+            render: (url, record) => {
+                const src = normalizePhotoUrl(url);
+                if (!src) {
+                    return <Tag>Tidak ada</Tag>;
+                }
+                return (
+                    <Image
+                        src={src}
+                        alt={record.location || 'Foto Kunjungan'}
+                        width={48}
+                        height={48}
+                        style={{ objectFit: 'cover', borderRadius: 6, cursor: 'pointer' }}
+                        preview={{ mask: 'Lihat' }}
+                    />
+                );
+            },
+        },
     ];
 
     // =========================
@@ -354,13 +448,15 @@ export default function RecentVisitsTable({
         key: salesName,
         label: `${salesName} (${groupedBySales[salesName].length})`,
         children: (
-            <Table
-                columns={columns}
-                dataSource={groupedBySales[salesName]}
-                rowKey={(record, index) => record.id || `${salesName}-${index}`}
-                pagination={false}
-                scroll={{ x: true }}
-            />
+            <Image.PreviewGroup>
+                <Table
+                    columns={columns}
+                    dataSource={groupedBySales[salesName]}
+                    rowKey={(record, index) => record.id || `${salesName}-${index}`}
+                    pagination={false}
+                    scroll={{ x: 'max-content' }}
+                />
+            </Image.PreviewGroup>
         )
     }));
 
@@ -369,14 +465,24 @@ export default function RecentVisitsTable({
             title={title}
 
             extra={
-                <Button
-                    type="primary"
-                    icon={<DownloadOutlined />}
-                    onClick={exportPDF}
-                    disabled={!sortedVisits.length}
-                >
-                    Export PDF
-                </Button>
+                <Space>
+                    <Button
+                        icon={<FileExcelOutlined />}
+                        onClick={exportExcel}
+                        disabled={!sortedVisits.length}
+                        style={{ color: '#217346', borderColor: '#217346' }}
+                    >
+                        Export Excel
+                    </Button>
+                    <Button
+                        type="primary"
+                        icon={<DownloadOutlined />}
+                        onClick={exportPDF}
+                        disabled={!sortedVisits.length}
+                    >
+                        Export PDF
+                    </Button>
+                </Space>
             }
         >
             <Tabs
