@@ -294,6 +294,18 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
           vertical-align: top;
           font-size: 11pt;
         }
+        .form-table-official.is-compact th,
+        .form-table-official.is-compact td,
+        .form-table-official th.cell-center,
+        .form-table-official td.cell-center {
+          text-align: center;
+        }
+        .form-table-official.is-compact th.cell-left,
+        .form-table-official.is-compact td.cell-left,
+        .form-table-official th.cell-left,
+        .form-table-official td.cell-left {
+          text-align: left;
+        }
         .form-table-official th {
           background-color: #f8fafc;
           font-weight: bold;
@@ -432,7 +444,7 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
           {/* 2. Keterangan Mengenai Keluarga (Keluarga Asal) */}
           <div className="keep-together" data-no-break="true">
             <div className="section-header-box">2. DATA KELUARGA ASAL (ORANG TUA &amp; SAUDARA KANDUNG)</div>
-            <table className="form-table-official">
+            <table className="form-table-official is-compact">
             <thead>
               <tr>
                 <th>Hubungan</th>
@@ -440,7 +452,7 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
                 <th>Usia</th>
                 <th>Pendidikan</th>
                 <th>Pekerjaan / Jabatan</th>
-                <th>Alamat Lengkap</th>
+                <th>Alamat</th>
               </tr>
             </thead>
             <tbody>
@@ -477,7 +489,7 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
           {/* 3. Data Keluarga Inti */}
           <div className="keep-together" data-no-break="true">
             <div className="section-header-box">3. DATA KELUARGA INTI (PASANGAN &amp; ANAK)</div>
-            <table className="form-table-official">
+            <table className="form-table-official is-compact">
             <thead>
               <tr>
                 <th>Hubungan</th>
@@ -503,7 +515,7 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
                   <td>{ch.name || '-'}</td>
                   <td>{ch.birth_age || '-'}</td>
                   <td>{ch.education || '-'}</td>
-                  <td colSpan={2}>{ch.notes || '-'}</td>
+                  <td colSpan={2} className="cell-left">{ch.notes || '-'}</td>
                 </tr>
               ))}
             </tbody>
@@ -526,7 +538,7 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
           {/* 5. Riwayat Pendidikan Formal */}
           <div className="keep-together" data-no-break="true">
             <div className="section-header-box">5. RIWAYAT PENDIDIKAN FORMAL</div>
-            <table className="form-table-official">
+            <table className="form-table-official is-compact">
             <thead>
               <tr>
                 <th>Tingkat</th>
@@ -553,7 +565,7 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
             <Row gutter={16}>
               <Col span={12}>
                 <div className="section-header-box">6. BAHASA YANG DIKUASAI</div>
-                <table className="form-table-official">
+                <table className="form-table-official is-compact">
                   <thead>
                     <tr><th>Bahasa</th><th>Membaca</th><th>Menulis</th><th>Bicara</th></tr>
                   </thead>
@@ -585,16 +597,16 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
           {/* 8. Aktivitas Ekstrakurikuler & Sosial */}
           <div className="keep-together" data-no-break="true">
             <div className="section-header-box">8. AKTIVITAS EKSTRAKURIKULER &amp; AKTIVITAS SOSIAL</div>
-            <table className="form-table-official">
+            <table className="form-table-official is-compact">
             <thead>
               <tr><th>Tingkat / Periode</th><th>Nama Organisasi / Aktivitas</th><th>Posisi</th><th>Keterangan</th></tr>
             </thead>
             <tbody>
-              <tr><td style={{ fontWeight: 600 }}>Semasa Sekolah</td><td>{orgs.school?.name || '-'}</td><td>{orgs.school?.position || '-'}</td><td>{orgs.school?.desc || '-'}</td></tr>
-              <tr><td style={{ fontWeight: 600 }}>Semasa Kuliah</td><td>{orgs.college?.name || '-'}</td><td>{orgs.college?.position || '-'}</td><td>{orgs.college?.desc || '-'}</td></tr>
-              <tr><td style={{ fontWeight: 600 }}>Setelah Lulus</td><td>{orgs.after?.name || '-'}</td><td>{orgs.after?.position || '-'}</td><td>{orgs.after?.desc || '-'}</td></tr>
+              <tr><td style={{ fontWeight: 600 }}>Semasa Sekolah</td><td>{orgs.school?.name || '-'}</td><td>{orgs.school?.position || '-'}</td><td className="cell-left">{orgs.school?.desc || '-'}</td></tr>
+              <tr><td style={{ fontWeight: 600 }}>Semasa Kuliah</td><td>{orgs.college?.name || '-'}</td><td>{orgs.college?.position || '-'}</td><td className="cell-left">{orgs.college?.desc || '-'}</td></tr>
+              <tr><td style={{ fontWeight: 600 }}>Setelah Lulus</td><td>{orgs.after?.name || '-'}</td><td>{orgs.after?.position || '-'}</td><td className="cell-left">{orgs.after?.desc || '-'}</td></tr>
               {orgExtras.map((ex, i) => (
-                <tr key={i}><td style={{ fontWeight: 600 }}>{ex.period || '-'}</td><td>{ex.name || '-'}</td><td>{ex.position || '-'}</td><td>-</td></tr>
+                <tr key={i}><td style={{ fontWeight: 600 }}>{ex.period || '-'}</td><td>{ex.name || '-'}</td><td>{ex.position || '-'}</td><td className="cell-left">-</td></tr>
               ))}
             </tbody>
             </table>
@@ -603,9 +615,9 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
           {/* 9. Kursus & Pelatihan */}
           <div className="keep-together" data-no-break="true">
             <div className="section-header-box">9. KURSUS / PELATIHAN / SERTIFIKASI</div>
-            <table className="form-table-official">
+            <table className="form-table-official is-compact">
             <thead>
-              <tr><th>Topik Pelatihan</th><th>Lembaga</th><th>Tahun</th><th>Sertifikasi</th></tr>
+              <tr><th className="cell-left">Topik Pelatihan</th><th>Lembaga</th><th>Tahun</th><th>Sertifikasi</th></tr>
             </thead>
             <tbody>
               {courses.length === 0 ? (
@@ -613,7 +625,7 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
               ) : (
                 courses.map((crs, i) => (
                   <tr key={i}>
-                    <td>{crs.title}</td>
+                    <td className="cell-left">{crs.title}</td>
                     <td>{crs.institution}</td>
                     <td>{crs.year}</td>
                     <td>{crs.certificate}</td>
@@ -809,7 +821,7 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
             <Row gutter={16}>
               <Col span={12}>
                 <div className="section-header-box">12. REFERENSI PROFESIONAL ({refs.length} ORANG)</div>
-                <table className="form-table-official">
+                <table className="form-table-official is-compact">
                   <thead><tr><th>Nama</th><th>Perusahaan & Jabatan</th><th>No. Telp</th></tr></thead>
                   <tbody>
                     {refs.length === 0 && <tr><td colSpan={3}>-</td></tr>}
@@ -825,7 +837,7 @@ export default function OfficialApplicationModal({ visible, onClose, applicantId
               </Col>
               <Col span={12}>
                 <div className="section-header-box">13. KONTAK DARURAT ({emergency.length} ORANG)</div>
-                <table className="form-table-official">
+                <table className="form-table-official is-compact">
                   <thead><tr><th>Nama</th><th>Hubungan</th><th>No. Telp</th></tr></thead>
                   <tbody>
                     {emergency.length === 0 && <tr><td colSpan={3}>-</td></tr>}
