@@ -7,24 +7,11 @@ import {
     FileTextOutlined, ArrowLeftOutlined, BarChartOutlined
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
-import { API_BASE_URL } from "@/config/serverApiConfig";
-import storePersist from "@/redux/storePersist";
 import dayjs from "dayjs";
 import { Link } from 'react-router-dom';
+import { tradeRequest } from "@/request/tradeClient";
 
 const { Title, Text } = Typography;
-
-function includeToken() {
-    axios.defaults.baseURL = API_BASE_URL;
-    axios.defaults.withCredentials = true;
-    const auth = storePersist.get("auth");
-    if (auth?.current?.token) {
-        axios.defaults.headers.common["Authorization"] = `Bearer ${auth.current.token}`;
-    } else {
-        delete axios.defaults.headers.common["Authorization"];
-    }
-}
 
 // === formatter angka (tanpa currency) ===
 const nfID = new Intl.NumberFormat("id-ID");
@@ -43,17 +30,16 @@ export default function SPBIndex() {
     const fetchData = async (page = meta.page, pageSize = meta.pageSize, keyword = q) => {
         try {
             setLoading(true);
-            includeToken();
-            const { data } = await axios.get("spb", {
-                params: { page, limit: pageSize, q: keyword || undefined },
+            const res = await tradeRequest.list({
+                entity: "spb",
+                options: { page, items: pageSize, q: keyword || undefined },
             });
-            const payload = data.result || data;
-            const list = payload.rows || payload.data || [];
+            const list = res?.result || [];
             setRows(Array.isArray(list) ? list : []);
             setMeta({
-                page: payload.page || page,
-                pageSize: payload.limit || pageSize,
-                total: payload.total ?? list.length,
+                page: res?.pagination?.page || page,
+                pageSize: res?.pagination?.pageSize || pageSize,
+                total: res?.pagination?.count ?? list.length,
             });
         } catch (e) {
             console.error(e);
@@ -127,10 +113,11 @@ export default function SPBIndex() {
                             cancelText="Batal"
                             onConfirm={async () => {
                                 try {
-                                    includeToken();
-                                    await axios.delete(`spb/delete/${r.id}`);
-                                    message.success("SPB terhapus");
-                                    fetchData(meta.page, meta.pageSize, q);
+                                    const res = await tradeRequest.delete({ entity: "spb", id: r.id });
+                                    if (res?.success) {
+                                        message.success("SPB terhapus");
+                                        fetchData(meta.page, meta.pageSize, q);
+                                    }
                                 } catch {
                                     message.error("Gagal menghapus SPB");
                                 }

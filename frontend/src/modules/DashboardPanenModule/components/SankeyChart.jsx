@@ -4,7 +4,7 @@ import { ResponsiveSankey } from "@nivo/sankey";
 import { BarChartOutlined, ShoppingCartOutlined } from '@ant-design/icons'; // Import Ant Design icons
 import dayjs from "dayjs";
 
-import { API_BASE_URL } from "@/config/serverApiConfig";
+import { fetchSankeyFlow } from "@/request/tradeClient";
 
 export default function SankeyDiagram({ title, filterMode = "tahun" }) {
     const [date, setDate] = useState(dayjs());
@@ -17,16 +17,9 @@ export default function SankeyDiagram({ title, filterMode = "tahun" }) {
         setIsLoading(true);
         try {
             const tahun = selectedDate.year();
-            const bulan = filterMode === "tahun" ? null : selectedDate.month() + 1;
+            const bulan = filterMode === "tahun" ? null : (selectedDate.month() + 1).toString().padStart(2, "0");
 
-            const query = filterMode === "tahun"
-                ? `tahun=${tahun}`
-                : `tahun=${tahun}&bulan=${bulan.toString().padStart(2, "0")}`;
-
-            const response = await fetch(`${API_BASE_URL}sankey?${query}`);
-            if (!response.ok) throw new Error("Failed to fetch Sankey data");
-
-            const rawData = await response.json();
+            const rawData = await fetchSankeyFlow({ tahun, bulan });
 
             const nodeTotals = {};
             rawData.links.forEach(link => {

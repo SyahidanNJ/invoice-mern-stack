@@ -1,5 +1,6 @@
 import axios from 'axios';
-import { API_BASE_URL } from '@/config/serverApiConfig';
+import { API_BASE_URL, isTradeEntity } from '@/config/serverApiConfig';
+import { tradeRequest } from './tradeClient';
 
 import errorHandler from './errorHandler';
 import successHandler from './successHandler';
@@ -50,6 +51,7 @@ axios.interceptors.request.use((config) => {
 
 const request = {
   create: async ({ entity, jsonData }) => {
+    if (isTradeEntity(entity)) return tradeRequest.create({ entity, jsonData });
     try {
       includeToken();
       const response = await axios.post(entity + '/create', jsonData);
@@ -63,6 +65,7 @@ const request = {
     }
   },
   createAndUpload: async ({ entity, jsonData }) => {
+    if (isTradeEntity(entity)) return tradeRequest.create({ entity, jsonData });
     try {
       includeToken();
       const response = await axios.post(entity + '/create', jsonData, {
@@ -80,6 +83,7 @@ const request = {
     }
   },
   read: async ({ entity, id }) => {
+    if (isTradeEntity(entity)) return tradeRequest.read({ entity, id });
     try {
       includeToken();
       const response = await axios.get(entity + '/read/' + id);
@@ -93,6 +97,7 @@ const request = {
     }
   },
   update: async ({ entity, id, jsonData }) => {
+    if (isTradeEntity(entity)) return tradeRequest.update({ entity, id, jsonData });
     try {
       includeToken();
       const response = await axios.patch(entity + '/update/' + id, jsonData);
@@ -106,6 +111,7 @@ const request = {
     }
   },
   updateAndUpload: async ({ entity, id, jsonData }) => {
+    if (isTradeEntity(entity)) return tradeRequest.update({ entity, id, jsonData });
     try {
       includeToken();
       const response = await axios.patch(entity + '/update/' + id, jsonData, {
@@ -124,6 +130,7 @@ const request = {
   },
 
   delete: async ({ entity, id }) => {
+    if (isTradeEntity(entity)) return tradeRequest.delete({ entity, id });
     try {
       includeToken();
       const response = await axios.delete(entity + '/delete/' + id);
@@ -138,6 +145,7 @@ const request = {
   },
 
   filter: async ({ entity, options = {} }) => {
+    if (isTradeEntity(entity)) return tradeRequest.filter({ entity, options });
     try {
       includeToken();
       let filter = options.filter ? 'filter=' + options.filter : '';
@@ -156,6 +164,7 @@ const request = {
   },
 
   search: async ({ entity, options = {} }) => {
+    if (isTradeEntity(entity)) return tradeRequest.search({ entity, options });
     try {
       includeToken();
       let query = '?';
@@ -177,6 +186,7 @@ const request = {
   },
 
   list: async ({ entity, options = {} }) => {
+    if (isTradeEntity(entity)) return tradeRequest.list({ entity, options });
     try {
       includeToken();
       let query = '?';
@@ -197,6 +207,7 @@ const request = {
     }
   },
   listAll: async ({ entity, options = {} }) => {
+    if (isTradeEntity(entity)) return tradeRequest.listAll({ entity, options });
     try {
       includeToken();
       let query = '?';
@@ -382,6 +393,7 @@ const request = {
   },
 
   barchart: async ({ entity, options = {} }) => {
+    if (isTradeEntity(entity)) return tradeRequest.barchart({ entity, options });
     try {
       includeToken();
       let query = '?';
@@ -403,6 +415,7 @@ const request = {
   },
   
   bongkarBarchart: async ({ entity, options = {} }) => {
+    if (isTradeEntity(entity)) return tradeRequest.bongkarBarchart({ entity, options });
     try {
       includeToken();
       let query = '?';
@@ -445,6 +458,7 @@ const request = {
   },
 
   panen_stats: async ({ entity, filterMode, options = {} }) => {
+    if (isTradeEntity(entity)) return tradeRequest.panen_stats({ entity, filterMode, options });
     try {
       includeToken();
       let query = '?';
@@ -480,23 +494,8 @@ const request = {
     }
   },
 
-  productivity: async ({ entity, jsonData }) => {
-    try {
-      includeToken();
-      let query = '?';
-      for (var key in jsonData) {
-        query += key + '=' + jsonData[key] + '&';
-      }
-      query = query.slice(0, -1);
-      const response = await axios.get(entity + '/summary_productivity'+ query);
-      successHandler(response, {
-        notifyOnSuccess: true,
-        notifyOnFailed: true,
-      });
-      return response.data;
-    } catch (error) {
-      return errorHandler(error);
-    }
+  productivity: async ({ entity, options = {}, jsonData = {} }) => {
+    return tradeRequest.productivity({ entity, options, jsonData });
   },
 
   ponds: async ({ entity, jsonData }) => {

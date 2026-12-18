@@ -5,9 +5,8 @@ import { ReloadOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import RecentTable from './components/RecentTable';
 import LineProductivityChart from './components/LineProductivityChart';
 import PieProductivityChart from './components/ProductivityPieChartt';
-import { erp } from '@/redux/erp/actions'; import axios from 'axios';
-import { API_BASE_URL } from '@/config/serverApiConfig';
-import storePersist from '@/redux/storePersist';
+import { erp } from '@/redux/erp/actions';
+import { fetchIdleTrucks } from '@/request/tradeClient';
 import * as XLSX from 'xlsx';
 const { Text } = Typography;
 const { Option } = Select;
@@ -18,17 +17,6 @@ const tableTypes = [
     { key: 'topVolume', title: 'Top 5 Volume Tertinggi' },
     { key: 'lowVolume', title: 'Top 5 Volume Terendah' },
 ];
-
-function includeToken() {
-    axios.defaults.baseURL = API_BASE_URL;
-
-    axios.defaults.withCredentials = true;
-    const auth = storePersist.get('auth');
-
-    if (auth) {
-        axios.defaults.headers.common['Authorization'] = `Bearer ${auth.current.token}`;
-    }
-}
 
 export default function ProductivityIndex() {
     const dispatch = useDispatch();
@@ -104,7 +92,7 @@ export default function ProductivityIndex() {
         } else {
             dispatch(erp.productivity({
                 entity: "summary",
-                options,
+                jsonData: options,
             }));
         }
     };
@@ -117,10 +105,8 @@ export default function ProductivityIndex() {
         const fetchIdleTruck = async () => {
             setIsLoading(true);
             try {
-                includeToken()
-                const response = await axios.get('/summary/summary_idle'); // ganti URL sesuai endpoint-mu
-                const data = await response.data;
-                setIdleTruckData(data.result);
+                const data = await fetchIdleTrucks();
+                setIdleTruckData(data.result || []);
             } catch (error) {
                 console.error('Error fetching idle trucks:', error);
             } finally {

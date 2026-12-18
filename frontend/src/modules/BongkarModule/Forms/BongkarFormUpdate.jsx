@@ -10,9 +10,7 @@ import {
     NumberOutlined, BarcodeOutlined, StarOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import axios from 'axios';
-import { API_BASE_URL } from '@/config/serverApiConfig';
-import storePersist from '@/redux/storePersist';
+import { searchSpb, tradeRequest } from '@/request/tradeClient';
 
 const { Text } = Typography;
 
@@ -24,17 +22,6 @@ const cardStyle = {
     borderRadius: 8,
     boxShadow: '0 2px 8px rgba(0,0,0,0.09)',
 };
-
-function includeToken() {
-    axios.defaults.baseURL = API_BASE_URL;
-    axios.defaults.withCredentials = true;
-    const auth = storePersist.get('auth');
-    if (auth?.current?.token) {
-        axios.defaults.headers.common['Authorization'] = `Bearer ${auth.current.token}`;
-    } else {
-        delete axios.defaults.headers.common['Authorization'];
-    }
-}
 
 /** ====== Util angka (locale Indonesia) — sama dengan yang di create ====== */
 const numberID = {
@@ -95,8 +82,7 @@ export default function BongkarFormUpdate({
         (async () => {
             try {
                 setSpbLoading(true);
-                includeToken();
-                const { data } = await axios.get('spb/search', { params: { q } });
+                const data = await searchSpb(q);
                 const list = (data?.result || data?.data || []).map((d) => ({ label: d.no_spb, value: d.id }));
                 setSpbOptions(list);
                 const dict = {};
@@ -184,9 +170,8 @@ export default function BongkarFormUpdate({
     const fetchPanenById = useCallback(async (panenId) => {
         if (!panenId) return;
         try {
-            includeToken();
-            const res = await axios.get(`panen/read/${panenId}`);
-            const payload = res?.data?.result || res?.data?.data || res?.data;
+            const res = await tradeRequest.read({ entity: 'panen', id: panenId });
+            const payload = res?.result || res?.data;
             if (!payload) return;
 
             const normalized = {
@@ -204,13 +189,7 @@ export default function BongkarFormUpdate({
                 })),
             };
             setPanenData(normalized);
-        } catch (e) {
-            try {
-                const resAlt = await axios.get(`panen/${panenId}`);
-                const p = resAlt?.data;
-                if (p) setPanenData({ ...p, detail: p.detail || p.details || [] });
-            } catch (_) { }
-        }
+        } catch (_) { }
     }, []);
 
     useEffect(() => {

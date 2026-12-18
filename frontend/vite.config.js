@@ -13,6 +13,12 @@ export default ({ mode }) => {
       ? process.env.VITE_BACKEND_SERVER
       : (process.env.VITE_BACKEND_SERVER || 'http://127.0.0.1:5000/');
 
+  const trade_target_raw = (
+    process.env.VITE_TRADE_BACKEND_SERVER ||
+    'https://apitrade.delmargroup.co.id/'
+  ).trim();
+  const trade_proxy_url = trade_target_raw.replace(/\/api(?:\/v1\/trading)?\/?$/, '') || 'https://apitrade.delmargroup.co.id';
+
 
   return defineConfig({
     base: '/', // ✅ Ubah base di sini
@@ -33,6 +39,12 @@ export default ({ mode }) => {
           target: proxy_url,
           changeOrigin: true,
           secure: false,
+        },
+        '/trade-api': {
+          target: trade_proxy_url,
+          changeOrigin: true,
+          secure: false,
+          rewrite: (p) => p.replace(/^\/trade-api/, '/api'),
         },
         '/uploads/leave_docs': {
           target: 'https://attendance.delmargroup.co.id',
@@ -59,6 +71,12 @@ export default ({ mode }) => {
           target: proxy_url,
           changeOrigin: true,
           secure: false,
+        },
+        '/trade-api': {
+          target: trade_proxy_url,
+          changeOrigin: true,
+          secure: false,
+          rewrite: (p) => p.replace(/^\/trade-api/, '/api'),
         },
         '/uploads/leave_docs': {
           target: 'https://attendance.delmargroup.co.id',

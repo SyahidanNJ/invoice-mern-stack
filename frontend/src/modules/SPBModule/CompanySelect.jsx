@@ -1,20 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Form, Input, Modal, Row, Col, Select, Space, message, Tooltip } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
-import axios from 'axios';
-import { API_BASE_URL } from '@/config/serverApiConfig';
-import storePersist from '@/redux/storePersist';
-
-function includeToken() {
-    axios.defaults.baseURL = API_BASE_URL;
-    axios.defaults.withCredentials = true;
-    const auth = storePersist.get('auth');
-    if (auth?.current?.token) {
-        axios.defaults.headers.common['Authorization'] = `Bearer ${auth.current.token}`;
-    } else {
-        delete axios.defaults.headers.common['Authorization'];
-    }
-}
+import { tradeRequest } from '@/request/tradeClient';
 
 export default function CompanySelect({ value, onChange, style }) {
     const [opts, setOpts] = useState([]);
@@ -25,9 +12,8 @@ export default function CompanySelect({ value, onChange, style }) {
     const fetch = async (q = '') => {
         try {
             setLoading(true);
-            includeToken();
-            const { data } = await axios.get('perusahaan/search', { params: { q } });
-            const list = (data.data || []).map((d) => ({ label: d.nama, value: d.id }));
+            const res = await tradeRequest.search({ entity: 'perusahaan', options: { q } });
+            const list = (res?.result || []).map((d) => ({ label: d.nama, value: d.id }));
             setOpts(list);
         } finally {
             setLoading(false);
@@ -38,13 +24,14 @@ export default function CompanySelect({ value, onChange, style }) {
 
     const onCreate = async () => {
         const payload = await form.validateFields();
-        includeToken();
-        const { data } = await axios.post('perusahaan/create', payload);
-        message.success('Perusahaan ditambahkan');
-        setOpen(false);
-        form.resetFields();
-        await fetch('');
-        onChange?.(data?.result?.id);
+        const res = await tradeRequest.create({ entity: 'perusahaan', jsonData: payload });
+        if (res?.success) {
+            message.success('Perusahaan ditambahkan');
+            setOpen(false);
+            form.resetFields();
+            await fetch('');
+            onChange?.(res?.result?.id);
+        }
     };
 
     const suffix = useMemo(() => (

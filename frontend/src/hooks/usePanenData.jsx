@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import axios from 'axios';
 import dayjs from 'dayjs';
+import { fetchPanenByNopol } from '@/request/tradeClient';
 
 const usePanenData = (form) => {
     const [panenData, setPanenData] = useState(null);
@@ -18,11 +18,10 @@ const usePanenData = (form) => {
                 return;
             }
 
-            const apiUrl = `http://123.255.202.38:5000/api/panen/getDetailPanenbyNopol?nopol=${nopol}&tanggal=${tanggal}&id_tambak=${idTambak}`;
-            const response = await axios.get(apiUrl);
+            const data = await fetchPanenByNopol({ nopol, tanggal, id_tambak: idTambak });
 
-            if (response.data.success && response.data.result.length > 0) {
-                const dataPanen = response.data.result[0];
+            if (data.success && data.result.length > 0) {
+                const dataPanen = data.result[0];
                 setPanenData(dataPanen);
 
                 // Isi form dengan data dari API
