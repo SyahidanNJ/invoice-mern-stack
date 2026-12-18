@@ -260,7 +260,7 @@ export default function RecruitmentApplicantsPage() {
       phone = '62' + phone;
     }
     const portalUrl = buildCandidatePortalUrl(portalBaseUrl, record.portal_token || '');
-    const messageText = `Halo Bapak/Ibu ${record.full_name}, kami dari Tim HRD Delta Marine Group menginfokan terkait lamaran Anda untuk posisi *${record.job_title}*.\n\nSilakan akses portal rekrutmen Anda untuk memantau status atau melengkapi formulir data:\n${portalUrl}\n\nTerima kasih.`;
+    const messageText = `Halo Yth. Saudara ${record.full_name}, kami dari Tim Rekrutmen Delta Marine Group menginfokan terkait lamaran Anda untuk posisi *${record.job_title}*.\n\nSilakan akses portal rekrutmen Anda untuk memantau status atau melengkapi formulir data:\n${portalUrl}\n\nTerima kasih.`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`, '_blank');
   };
 
