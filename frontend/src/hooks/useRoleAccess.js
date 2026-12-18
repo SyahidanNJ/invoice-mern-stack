@@ -10,7 +10,6 @@ const ROUTE_PERMISSIONS = [
   { prefix: '/dashboard_panen', codes: ['dashboard_panen', 'dashboard'], defaultPath: '/dashboard_panen' },
   { prefix: '/dashboard_bongkar', codes: ['dashboard_bongkar', 'dashboard'], defaultPath: '/dashboard_bongkar' },
   { prefix: '/dashboard_productivity', codes: ['productivity', 'dashboard'], defaultPath: '/dashboard_productivity' },
-  { prefix: '/dashboard_ponds', codes: ['summary_ponds', 'dashboard'], defaultPath: '/dashboard_ponds' },
   { prefix: '/dashboard_sales', codes: ['dashboard_sales', 'dashboard'], defaultPath: '/dashboard_sales' },
   { prefix: '/review/summary_percentage', codes: ['summary_percentage', 'dashboard', 'review', 'operasional'], defaultPath: '/review/summary_percentage' },
   { prefix: '/review/process', codes: ['review_process', 'review', 'operasional'], defaultPath: '/review/process' },
