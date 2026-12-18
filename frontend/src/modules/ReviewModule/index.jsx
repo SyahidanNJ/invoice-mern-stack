@@ -21,11 +21,10 @@ import {
   HourglassOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
-import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { useDate } from '@/settings';
 import dayjs from 'dayjs';
-import { API_BASE_URL } from '@/config/serverApiConfig';
+import { fetchReviewSessions } from '@/request/tradeClient';
 
 const { Option } = Select;
 const { Title, Text } = Typography;
@@ -70,15 +69,8 @@ const Review = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const params = {};
-
-      if (filterMode === 'monthYear') {
-        params.month = month;
-        params.year = year;
-      }
-
-      const res = await axios.get(`${API_BASE_URL}review`, { params });
-      setData(res.data.data);
+      const res = await fetchReviewSessions({ filterMode, month, year });
+      setData(res.data || []);
       setSelectedStatus(null);
       setCurrentPage(1);
     } catch (err) {
@@ -98,10 +90,10 @@ const Review = () => {
   const handleAction = (item, actionType) => {
     if (actionType === 'Review') {
       const name = item.name;
-      const monthSub = name.substring(3, 5);
+      const monthSub = item.month || name.substring(3, 5);
 
       navigate('/review/process', {
-        state: { month: monthSub, year, name: name },
+        state: { month: monthSub, year: item.year || year, name: name },
       });
     }
   };

@@ -12,7 +12,12 @@ import { Modal, Input, List, Avatar } from 'antd';
 import { selectCurrentAdmin } from '@/redux/auth/selectors';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
-import { API_BASE_URL } from '@/config/serverApiConfig';
+import {
+  fetchReviewDetail,
+  submitTradeReview,
+  getBongkarReportExcelUrl,
+  getBongkarReportHtmlUrl,
+} from '@/request/tradeClient';
 
 const Review = () => {
   const [month, setMonth] = useState('');
@@ -98,20 +103,12 @@ const Review = () => {
     if (!status) return;
     status = commentText != '' ? 'rejected' : status;
     try {
-      const response = await fetch(`${API_BASE_URL}review/submit`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          name: currentSheetName,
-          comment: commentText,
-          commented_by: currentAdmin?.name,
-          action: status
-        }),
+      await submitTradeReview({
+        name: currentSheetName,
+        comment: commentText,
+        commented_by: currentAdmin?.name,
+        action: status,
       });
-
-      const result = await response.json();
       setIsModalVisible(false);
       setCommentText('');
     } catch (error) {
@@ -123,21 +120,14 @@ const Review = () => {
 
   const fetchReview = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}review/detail?name=${encodeURIComponent(currentSheetName)}`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        }
-      });
-
-      const result = await response.json();
+      const result = await fetchReviewDetail(currentSheetName);
 
       if (result.success) {
 
         const data = result.data;
         if (data) {
-          setReviewStatus(data.status.toLowerCase());
-          setCommentUser(data.comments);
+          setReviewStatus((data.status || '').toLowerCase());
+          setCommentUser(data.comments || []);
         }
         else {
           setReviewStatus('')
@@ -160,7 +150,7 @@ const Review = () => {
     if (!selectedMonth || !selectedYear) return;
 
     try {
-      const uri = `http://trade.delmargroup.id:7000/report/generate_bongkar/${selectedMonth}/${selectedYear}`;
+      const uri = getBongkarReportExcelUrl(selectedMonth, selectedYear);
       // console.log(uri);
       const response = await fetch(uri, {
         method: 'GET',
@@ -196,7 +186,7 @@ const Review = () => {
     setLoading(true);
     setFetchResult(false);
     try {
-      const response = await fetch(`http://trade.delmargroup.id:7000/report/generate_bongkar_html/${selectedMonth}/${selectedYear}`);
+      const response = await fetch(getBongkarReportHtmlUrl(selectedMonth, selectedYear));
       const html = await response.text();
 
       const parser = new DOMParser();

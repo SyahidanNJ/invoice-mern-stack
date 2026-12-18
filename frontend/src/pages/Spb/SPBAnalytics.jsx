@@ -10,24 +10,14 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import * as XLSX from 'xlsx';
-import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { API_BASE_URL } from '@/config/serverApiConfig';
-import storePersist from '@/redux/storePersist';
+import { fetchSpbAnalytics } from '@/request/tradeClient';
 
 const { RangePicker } = DatePicker;
 const { Title } = Typography;
 
 const nf = new Intl.NumberFormat('id-ID');
 const fmtInt = (v) => nf.format(Number(v || 0));
-
-function includeToken() {
-    axios.defaults.baseURL = API_BASE_URL;
-    axios.defaults.withCredentials = true;
-    const auth = storePersist.get('auth');
-    if (auth?.current?.token) axios.defaults.headers.common['Authorization'] = `Bearer ${auth.current.token}`;
-    else delete axios.defaults.headers.common['Authorization'];
-}
 
 export default function SPBAnalytics() {
     const navigate = useNavigate();
@@ -92,14 +82,11 @@ export default function SPBAnalytics() {
     const handleFetch = async () => {
         try {
             setLoading(true);
-            includeToken();
-            const params = {};
-            if (filters.nama_pabrik) params.nama_pabrik = filters.nama_pabrik;
-            if (filters.range?.length === 2) {
-                params.from = dayjs(filters.range[0]).format('YYYY-MM-DD');
-                params.to = dayjs(filters.range[1]).format('YYYY-MM-DD');
-            }
-            const { data } = await axios.get('spb/analytics', { params });
+            const data = await fetchSpbAnalytics({
+                nama_pabrik: filters.nama_pabrik || undefined,
+                from: filters.range?.length === 2 ? dayjs(filters.range[0]).format('YYYY-MM-DD') : undefined,
+                to: filters.range?.length === 2 ? dayjs(filters.range[1]).format('YYYY-MM-DD') : undefined,
+            });
 
             if (!data?.success) throw new Error(data?.message || 'Gagal ambil data');
 

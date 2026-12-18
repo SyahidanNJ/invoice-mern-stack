@@ -291,7 +291,7 @@ export const erp = {
     },
 
     productivity:
-      ({ entity, jsonData }) =>
+      ({ entity, options = {}, jsonData = {} }) =>
       async (dispatch) => {
         dispatch({
           type: actionTypes.REQUEST_LOADING,
@@ -299,7 +299,7 @@ export const erp = {
           payload: null,
         });
   
-        const data = await request.productivity({ entity, jsonData });
+        const data = await request.productivity({ entity, options, jsonData });
         if (data.success === true) {
           dispatch({
             type: actionTypes.REQUEST_SUCCESS,

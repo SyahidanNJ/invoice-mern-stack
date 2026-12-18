@@ -2,9 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Card, Descriptions, Table, Button, Typography, Space } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { useParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { API_BASE_URL } from '@/config/serverApiConfig';
-import storePersist from '@/redux/storePersist';
+import { tradeRequest } from '@/request/tradeClient';
 
 const { Title, Text } = Typography;
 
@@ -19,17 +17,6 @@ const format2 = (v) => {
     return nfID.format(Number.isFinite(n) ? Number(n.toFixed(2)) : 0);
 };
 
-function includeToken() {
-    axios.defaults.baseURL = API_BASE_URL;
-    axios.defaults.withCredentials = true;
-    const auth = storePersist.get('auth');
-    if (auth?.current?.token) {
-        axios.defaults.headers.common['Authorization'] = `Bearer ${auth.current.token}`;
-    } else {
-        delete axios.defaults.headers.common['Authorization'];
-    }
-}
-
 export default function SPBRead() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -37,9 +24,8 @@ export default function SPBRead() {
 
     useEffect(() => {
         (async () => {
-            includeToken();
-            const { data } = await axios.get(`spb/read/${id}`);
-            const res = data.result || data.data;
+            const response = await tradeRequest.read({ entity: 'spb', id });
+            const res = response?.result || {};
             setData({ ...res, items: res.items || [] });
         })();
     }, [id]);

@@ -35,7 +35,6 @@ const pathToMenuKey = (pathname) => {
     { prefix: 'dashboard_bongkar', key: 'dashboard_bongkar' },
     { prefix: 'review/summary_percentage', key: 'summary_percentage' },
     { prefix: 'dashboard_productivity', key: 'productivity' },
-    { prefix: 'dashboard_ponds', key: 'summary_ponds' },
     { prefix: 'dashboard_sales', key: 'dashboard_sales' },
 
     { prefix: 'tambak', key: 'tambak/list' },
@@ -110,10 +109,6 @@ const getMenuItems = (translate) => [
       {
         key: 'productivity',
         label: <Link to="/dashboard_productivity">Produktivitas Truck</Link>,
-      },
-      {
-        key: 'summary_ponds',
-        label: <Link to="/dashboard_ponds">Analisa Kolam</Link>,
       },
       {
         key: 'dashboard_sales',

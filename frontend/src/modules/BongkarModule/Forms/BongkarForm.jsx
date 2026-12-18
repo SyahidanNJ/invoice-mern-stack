@@ -11,12 +11,10 @@ import {
     BarcodeOutlined, StarOutlined, CloudOutlined
 } from '@ant-design/icons';
 import useLanguage from '@/locale/useLanguage';
-import axios from 'axios';
 import dayjs from 'dayjs';
 import AutoCompleteAsync from '@/components/AutoCompleteAsync';
 import calculate from '@/utils/calculate';
-import { API_BASE_URL } from '@/config/serverApiConfig';
-import storePersist from '@/redux/storePersist';
+import { fetchPanenByNopol, searchSpb } from '@/request/tradeClient';
 
 const { Text } = Typography;
 
@@ -89,22 +87,10 @@ export default function BongkarForm({
     const [spbLoading, setSpbLoading] = useState(false);
     const [spbMap, setSpbMap] = useState({}); // id -> no_spb
 
-    function includeToken() {
-        axios.defaults.baseURL = API_BASE_URL;
-        axios.defaults.withCredentials = true;
-        const auth = storePersist.get('auth');
-        if (auth) {
-            axios.defaults.headers.common['Authorization'] = `Bearer ${auth.current.token}`;
-        } else {
-            delete axios.defaults.headers.common['Authorization'];
-        }
-    }
-
     const fetchSPB = async (q = '') => {
         try {
             setSpbLoading(true);
-            includeToken();
-            const { data } = await axios.get('spb/search', { params: { q } });
+            const data = await searchSpb(q);
             const list = (data?.result || data?.data || []).map((d) => ({
                 label: d.no_spb,
                 value: d.id,
@@ -160,11 +146,10 @@ export default function BongkarForm({
                 return;
             }
 
-            includeToken();
-            const response = await axios.get(`panen/getDetailPanenbyNopol?nopol=${nopol}&tanggal=${tanggal}&id_tambak=${idTambak}`);
+            const data = await fetchPanenByNopol({ nopol, tanggal, id_tambak: idTambak });
 
-            if (response.data.success && response.data.result.length > 0) {
-                const dataPanen = response.data.result[0];
+            if (data.success && data.result.length > 0) {
+                const dataPanen = data.result[0];
                 setPanenData(dataPanen);
 
                 form.setFieldsValue({

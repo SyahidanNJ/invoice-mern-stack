@@ -23,24 +23,11 @@ import {
   PrinterOutlined,
   EnvironmentOutlined,
 } from '@ant-design/icons';
-import axios from 'axios';
 import dayjs from 'dayjs';
-import { API_BASE_URL } from '@/config/serverApiConfig';
-import storePersist from '@/redux/storePersist';
 import useResponsive from '@/hooks/useResponsive';
+import { tradeRequest } from '@/request/tradeClient';
 
 const { Title, Text } = Typography;
-
-function includeToken() {
-  axios.defaults.baseURL = API_BASE_URL;
-  axios.defaults.withCredentials = true;
-  const auth = storePersist.get('auth');
-  if (auth?.current?.token) {
-    axios.defaults.headers.common['Authorization'] = `Bearer ${auth.current.token}`;
-  } else {
-    delete axios.defaults.headers.common['Authorization'];
-  }
-}
 
 export default function PerusahaanPage() {
   const { isMobile } = useResponsive();
@@ -57,21 +44,17 @@ export default function PerusahaanPage() {
 
   const fetchPerusahaan = async (page = 1, pageSize = 10, q = search) => {
     setLoading(true);
-    includeToken();
     try {
-      const res = await axios.get('/perusahaan', {
-        params: {
-          page,
-          limit: pageSize,
-          q: q ? q.trim() : undefined,
-        },
+      const res = await tradeRequest.list({
+        entity: 'perusahaan',
+        options: { page, items: pageSize, q: q ? q.trim() : undefined },
       });
-      if (res.data?.success) {
-        setData(res.data.data || []);
+      if (res?.success) {
+        setData(res.result || []);
         setPagination({
-          current: res.data.page || page,
-          pageSize: res.data.limit || pageSize,
-          total: res.data.total || 0,
+          current: res.pagination?.page || page,
+          pageSize: res.pagination?.pageSize || pageSize,
+          total: res.pagination?.count || 0,
         });
       } else {
         setData([]);
@@ -108,20 +91,24 @@ export default function PerusahaanPage() {
 
   const handleSubmit = async (values) => {
     setSubmitting(true);
-    includeToken();
     try {
       if (editingItem) {
-        // Update
-        const res = await axios.put(`/perusahaan/update/${editingItem.id}`, values);
-        if (res.data?.success) {
+        const res = await tradeRequest.update({
+          entity: 'perusahaan',
+          id: editingItem.id,
+          jsonData: values,
+        });
+        if (res?.success) {
           message.success('Data perusahaan berhasil diperbarui');
           setModalVisible(false);
           fetchPerusahaan(pagination.current, pagination.pageSize, search);
         }
       } else {
-        // Create
-        const res = await axios.post('/perusahaan/create', values);
-        if (res.data?.success) {
+        const res = await tradeRequest.create({
+          entity: 'perusahaan',
+          jsonData: values,
+        });
+        if (res?.success) {
           message.success('Perusahaan baru berhasil ditambahkan');
           setModalVisible(false);
           fetchPerusahaan(1, pagination.pageSize, search);
@@ -136,10 +123,9 @@ export default function PerusahaanPage() {
   };
 
   const handleDelete = async (id) => {
-    includeToken();
     try {
-      const res = await axios.delete(`/perusahaan/delete/${id}`);
-      if (res.data?.success) {
+      const res = await tradeRequest.delete({ entity: 'perusahaan', id });
+      if (res?.success) {
         message.success('Perusahaan berhasil dihapus');
         fetchPerusahaan(pagination.current, pagination.pageSize, search);
       }

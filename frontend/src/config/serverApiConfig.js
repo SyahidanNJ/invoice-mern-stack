@@ -27,3 +27,48 @@ export const ACCESS_TOKEN_NAME = 'x-auth-token';
 
 const envFactoryApkUrl = (import.meta.env.VITE_FACTORY_APK_URL || '').trim();
 export const FACTORY_APK_URL = envFactoryApkUrl || `${API_BASE_URL}factory/download-apk`;
+
+const DEFAULT_TRADE_API_URL = 'https://apitrade.delmargroup.co.id/api/';
+export const TRADE_REPORT_BASE_URL = 'https://trade.delmargroup.co.id/api/v1/trading/';
+
+const normalizeApiBase = (url) => {
+  const normalized = normalizeBase(url);
+  return /\/api\/$/i.test(normalized) ? normalized : `${normalized}api/`;
+};
+
+const getTradeApiBase = () => {
+  const envTradeServer = (import.meta.env.VITE_TRADE_BACKEND_SERVER || '').trim();
+  const forceDirect = import.meta.env.VITE_FORCE_TRADE_DIRECT === 'true';
+
+  if (import.meta.env.DEV && !forceDirect) {
+    return '/trade-api/';
+  }
+
+  if (envTradeServer) {
+    return normalizeApiBase(envTradeServer);
+  }
+
+  return DEFAULT_TRADE_API_URL;
+};
+
+export const TRADE_API_BASE_URL = getTradeApiBase();
+
+export const TRADE_ENTITIES = new Set([
+  'panen',
+  'bongkar',
+  'review',
+  'sankey',
+  'spb',
+  'tambak',
+  'driver',
+  'kualitas',
+  'perusahaan',
+]);
+
+export const isTradeEntity = (entity) => {
+  const key = String(entity || '')
+    .trim()
+    .replace(/^\/+|\/+$/g, '')
+    .toLowerCase();
+  return TRADE_ENTITIES.has(key);
+};

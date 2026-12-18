@@ -10,7 +10,6 @@ const DashboardSales = lazy(() => import('@/pages/DashboardSales'));
 const DashboardPanen = lazy(() => import('@/pages/DashboardPanen'));
 const DashboardBongkar = lazy(() => import('@/pages/DashboardBongkar'));
 const DashboardProductivity = lazy(() => import('@/pages/DashboarProductivity'));
-const DashboardPonds = lazy(() => import('@/pages/DashboardPonds'));
 const Customer = lazy(() => import('@/pages/Customer'));
 const Invoice = lazy(() => import('@/pages/Invoice'));
 const InvoiceCreate = lazy(() => import('@/pages/Invoice/InvoiceCreate'));
@@ -120,10 +119,6 @@ let routes = {
     {
       path: '/dashboard_productivity',
       element: <DashboardProductivity />,
-    },
-    {
-      path: '/dashboard_ponds',
-      element: <DashboardPonds />,
     },
     {
       path: '/customer',
